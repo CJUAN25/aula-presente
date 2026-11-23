@@ -1,5 +1,52 @@
 # Seguimiento del conjunto 8 — asistencia manual
 
+## Incidencia de justificaciones y revisión de carga
+
+Base `3014c4b28c7bd0749414c8cccce8ea4f3977c61e`. El propietario confirmó Presente → Ausente en TECNO con 1.0.2+3. El historial cargaba y fallaba «No pudimos consultar tu solicitud» antes del envío.
+
+### Consulta y envío de justificaciones
+
+La consulta autenticada de solo lectura a Firebase encontró activo el ruleset `7f545ef7-bcf8-4fb8-ab62-63f1134a7042` desde el 17/11/2026 a las 01:55:52 Colombia. Su fuente completa difiere de la base C8. SHA-256 normalizado a LF de la fuente activa `9cd6d7fcf4e1eab3b6a71f0822b97f3bbcfef22e3ff34f060ead38fbbe0b2b68`, y de C8 antes de esta revisión `ee41f9974c335e26b7be3eb05fc954bfc1b954b896c6dd62ff27666cf1836649`. El ruleset activo analizó el penúltimo componente completo como matrícula, pero los IDs de tramo terminan en `|segment|orden`. En el emulador pasaron perfil, matrícula e historial y falló el GET de solicitud inexistente con esa fuente, tanto en la normal como en la reprogramada.
+
+Con la fuente del checkout pasó la cuenta solo estudiante. La cuenta de doble rol leyó la solicitud inexistente y se denegó la lectura de asistencia publicada dentro de la transacción, por el límite de 1.000 expresiones. Se comprueba pertenencia al curso antes de evaluar el perfil docente para la lectura de proyecciones y solicitudes. Los requisitos de propiedad, perfil, matrícula, sesión, proyección y deduplicación se conservan. Los dos recorridos nuevos pasaron en el emulador con la fuente final del módulo. Se mantienen las regresiones existentes de identidad legacy, dos horas, decisión, denominador y modalidad por clases.
+
+El repositorio registra operación, etapa y tipo/código sin datos personales, comparte solo verificaciones de acceso simultáneas del mismo alumno y curso, valida el contenido de la solicitud y evita releer asistencia al recuperar una solicitud ya existente. Las 49 pruebas dirigidas Flutter pasaron con el repositorio de producción y su adaptador sintético. Android/FlutterFire en dispositivo queda por verificar. Siguiente módulo: tarjeta docente con todos los tramos.
+
+### Tarjeta docente por horas
+
+Cada tarjeta muestra, en orden, la hora y la marca de todos sus tramos con los datos que ya trajo la nómina. Muestra minutos parciales o justificados en la fila correspondiente. Tocar una hora abre el diálogo con el nombre y la franja para marcar o corregir esa fila. El selector superior controla el resumen y las acciones masivas, cuyo diálogo indica la hora afectada. Por encuentro se conserva una sola marca.
+
+La adaptación usa el PDF vigente, páginas 49 (**Registro manual**) y 55–56 (tarjetas, marcas y acciones). Las filas por hora extienden esa tarjeta porque el PDF no muestra una sesión con varios tramos editables. Se revisó una captura de widget a 320 px y escala 1,6 con nombre largo y tres horas. El botón de guardado amplía su altura para mostrar su texto completo. Pasaron 58 pruebas dirigidas, incluidos los estados de las filas, edición de la segunda hora con la primera seleccionada, un tramo de 35 minutos, corrección de un tramo de 45 minutos con una ausencia parcial previa de 25, y relectura de resultados normales, reprogramados y restaurados. Siguiente módulo: Mis materias.
+
+### Mis materias y apertura del curso
+
+La lista de matrículas activas arranca en paralelo con la preparación del directorio. La vinculación espera el directorio y vuelve a consultar la primera página si pudo cambiar una matrícula. Un fallo secundario deja las materias visibles y ofrece reintentar. El detalle valida el perfil y la matrícula activa una vez y pide al servidor el curso y los bloques en paralelo. Al volver del calendario o reanudar la app, deja temporalmente visible el horario de la misma cuenta y materia con los accesos deshabilitados, y retira el contenido si termina la autorización. Una respuesta tardía de otra cuenta se descarta.
+
+Prueba de widgets en Windows con reloj simulado, una materia, sin vínculos nuevos, un bloque y el mismo modelo de 20 ms por operación de red antes y después. Los números son locales y reproducibles con la prueba `C8 local timings for student routes`. En el detalle se cuentan solicitudes (la consulta de bloques puede devolver varios documentos).
+
+| Etapa | Antes | Después |
+| --- | ---: | ---: |
+| Mis materias, primera lista utilizable | 140 ms | 40 ms |
+| Trabajo secundario completo, directorio y vinculación | 100 ms | 100 ms |
+| Consultas de página sin vínculos nuevos | 1 | 1 |
+| Detalle con horario disponible | 100 ms | 60 ms |
+| Lecturas puntuales o consultas del detalle | 5 | 4 |
+| Consultar asistencia, historial inicial | 80 ms | 80 ms |
+
+El historial inicial conserva su consulta. El repositorio de justificaciones comparte la verificación de perfil/matrícula cuando los botones se consultan a la vez. Cada botón sigue leyendo su solicitud al consultar o reintentar. Pasaron 102 pruebas dirigidas, con directorio/vinculación interrumpida, actualización al vincular, cambio de cuenta, retiro en un detalle abierto y conteo de cuatro solicitudes del detalle en el repositorio real con adaptador sintético. En el TECNO quedan pendientes los tiempos y el efecto de la red real. Siguiente módulo: ejecución integrada y compilación de 1.0.3+4.
+
+### Entrega de 1.0.3+4 y prueba en el TECNO
+
+Código compilado en `cec831a6a9c57054227df5c0bb4073f77915ce03`. `flutter analyze` finalizó sin incidencias, `flutter test --reporter expanded` pasó 375/375 y `git diff --check` pasó. La suite con JDK 21 y `firebase emulators:exec --only firestore --project demo-aula-presente-firestore-rules-tests "npm test --prefix tools/firestore_rules_tests"` pasó 113/113. `flutter build apk --debug` generó `build/artifacts/aula-presente-c8-1.0.3+4-debug.apk` al copiar la salida de Gradle. El paquete verificado es `com.juanceron.aulapresente`, versión 1.0.3, código 4, 167.849.662 bytes, SHA-256 `4488D6128E2796DF78E74F191047D31305C0E80462438C9198AAF538018A30F4`.
+
+1. En **Firebase Console → aula-presente-movil-juan-2026 → Firestore Database → (default) → Reglas**, publica el `firestore.rules` completo de `04df0adf0bf797120eb7fe282fc3039d5c99a4fa`, que también está en la versión compilada. Su SHA-256, normalizado a LF, es `69f949d4ab8a7ea2c171958c84c9610d87fc3d7cb0d6554daf79f3a59059fc10`. Comprueba que aparezca una versión publicada posterior. Los índices existentes bastan.
+2. Instala la APK 1.0.3+4. Desde **Estudiante → Mis materias → Lógica → Consultar asistencia** abre las ausencias publicadas de la normal **16/11 10:00–12:00** y de la reprogramada **16/11 06:00–08:00**. En una elegible y sin solicitud, confirma que se active **Solicitar justificación**, envía un texto breve y reabre el historial. Debe verse **Pendiente** y conservarse el total. Si hay error, **Volver a consultar** debe recuperar el estado de ese tramo. Si ambos tramos tienen una ausencia elegible, comprueba que el pendiente de uno no bloquea el otro.
+3. Como docente propietario, abre **Mis cursos → Lógica → Asistencia → Gestionar → Justificaciones pendientes**. Aprueba una y rechaza otra. En el historial del estudiante, comprueba que solo se descuente la aprobada, que no cambien las horas registradas y que las dos aparezcan decididas sin opción de reenviar. Repite con un encuentro en modalidad por clases.
+4. En **Continuar asistencia** y **Ver asistencia** revisa que cada tarjeta muestre todas las horas. Selecciona la primera hora para las acciones masivas y toca la segunda en una tarjeta. En una sesión de ensayo, guarda la marca y confirma al reabrir que cambió solo el segundo tramo de ese estudiante.
+5. Cronometra por separado **Mis materias**, la apertura del detalle y **Consultar asistencia** con la misma cuenta. Comprueba si ya puedes abrir un curso mientras sigue el aviso de vinculación. Repite en C9 y abre la galería desde el logotipo de bienvenida.
+
+La ejecución del APK con FlutterFire, las decisiones con las cuentas reales y los tiempos del TECNO quedan pendientes. La comprobación de Firebase fue de solo lectura.
+
 ## Revalidación del 22/11/2026
 
 El propietario comprobó en TECNO el cambio de Ausente a Presente en la segunda hora y la aprobación por encuentro. Reportó que el cambio inverso se anunciaba como guardado aunque no cambiaba la marca, que el historial por horas no podía consultar la solicitud y que las vistas docentes tardaban en abrir. Punto de partida de C8: `605ac9f3b8017f7c212c99ae53df65fdff34267e`.
