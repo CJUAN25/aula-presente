@@ -1,5 +1,15 @@
 # Seguimiento del conjunto 9 — maquetación y navegación
 
+## Integración de C8 1.0.3+4 — 22/11/2026
+
+C9 integra `47e9dc59b7624503869989726baf51f61d6e86f7` desde la base `da2e7ecf5a1eb34263a1182c072e262b3b5bc117`. La APK se compiló en el commit de fusión `1190df8d0d5b2c4f7487a14c5de7957110717f76`. Las vistas y repositorios de asistencia, materias y cursos, así como las reglas e índices, coinciden con C8. El código de la galería y su acceso desde la bienvenida coinciden con la base de C9.
+
+`flutter test --reporter expanded` pasó 388/388. Los widgets de las rutas de producción se probaron con datos sintéticos. Cubrieron el registro y la corrección por tramo desde **Mis cursos → Asistencia**, la bandeja, el historial del estudiante y la apertura de curso y calendario desde **Mis materias**. La prueba **C09 abre el catálogo desde el logotipo de bienvenida** pasó y verifica el filtro del recorrido estudiante. `flutter analyze` terminó sin incidencias, `git diff --check` pasó y la misma suite de Firestore Emulator de C8 volvió a pasar 113/113 con JDK 21.
+
+**APK C9:** `build/artifacts/aula-presente-c9-1.0.3+4-debug.apk`, compilada con `flutter build apk --debug`. Paquete `com.juanceron.aulapresente`, versión 1.0.3, código 4, 193.679.258 bytes, SHA-256 `3C342A504BB0D3D096D4692DD4E08CBEA9B47991E212A51814B2A8B40E05D150`. Ambas APK tienen el mismo paquete y firma de depuración, así que se instalan sucesivamente en el teléfono.
+
+Para probarla, publica el mismo `firestore.rules` de 1.0.3+4 y sigue las pruebas de ambas sesiones de Lógica, bandeja, tarjeta y Mis materias descritas en el [seguimiento C8](seguimiento_conjunto_8.md). En C9, mantén pulsado el logotipo de bienvenida, elige **C09 · Recorridos de diseño** y comprueba los filtros de estudiante y docente. Queda por validar la ejecución Android, la red y los tiempos en el TECNO.
+
 ## Integración de la revisión C8 — 22/11/2026
 
 C9 integra el commit C8 `3014c4b28c7bd0749414c8cccce8ea4f3977c61e` mediante una fusión que conserva ambos historiales. La corrección, la bandeja y la recuperación de publicación se abren en la ruta real **Mis cursos → curso → Asistencia → Gestionar**. El estudiante entra por **Mis materias → curso → Consultar asistencia**. Las rutas de curso, acceso y matrícula comparten sus repositorios existentes. El menú debug conserva **C09 · Recorridos de diseño** con sus perfiles y datos ficticios.
