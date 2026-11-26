@@ -1,5 +1,24 @@
 # Seguimiento del conjunto 9 — maquetación y navegación
 
+## Diseño en las rutas de producción — 1.0.4+5
+
+El propietario recorrió la galería C09 en el TECNO y confirmó que quería el diseño al entrar a su cuenta. Se reutilizaron de la galería la navegación, las tarjetas de curso y el resumen de indicadores. Figma pidió reautenticación, así que la referencia de esta revisión fue la galería local que el propietario revisó.
+
+| Referencia en C09 | Pantalla que abre con la cuenta real |
+| --- | --- |
+| Aula del estudiante y materias, páginas 19–26 y 134 | Inicio con una materia vinculada o un acceso para vincular la primera. La lista conserva búsqueda, paginación y solicitudes de ingreso. Inicio, Materias y Perfil comparten la consulta de matrículas durante la sesión. |
+| Aula del docente, Mis cursos y agenda, páginas 37–40 y 67 | Navegación inferior de C09, tarjetas de los cursos del docente y acceso a la agenda con los encuentros previstos. |
+| Historial y cálculo, páginas 29–30 y 140 | Indicadores de unidades registradas, faltas computables y faltas justificadas a partir de las proyecciones publicadas del curso. |
+| Registro manual y bandeja, páginas 45–56 | Tarjetas con datos reales de la sesión, el tramo y las justificaciones pendientes. Se conservan las acciones de registro, cierre, corrección y decisión. |
+
+La portada estudiantil muestra la matrícula disponible con la lectura inicial y abre el horario cuando se solicita. La portada docente mantiene los encuentros del calendario previsto. QR, Bluetooth, NFC, adjuntos PDF, notificaciones e informes nuevos conservan su vista de demostración. La aplicación usa los repositorios, reglas, índices y permisos verificados en C8.
+
+Para probar **1.0.4+5** en el TECNO, abre la app y elige tu espacio. Comprueba **Inicio → Materias → Perfil** como estudiante, **Inicio → Cursos → Asistencia** como docente y una corrección del segundo tramo que aparezca en el historial. Envía una justificación de ensayo y comprueba que aparezca en la bandeja. La galería sigue disponible desde el logotipo en modo debug.
+
+Pasaron **388/388** pruebas Flutter y el analizador terminó sin incidencias. Una prueba de acceso con una matrícula sintética comprobó la navegación a 320 px con texto ampliado y verificó que Inicio, Materias y Perfil comparten una sola carga de matrículas y del directorio. El caso de latencia local registró 40 ms hasta la primera lista y 60 ms hasta el detalle, igual que la ejecución anterior de C8. Quedan por medir los tiempos con la red y el TECNO.
+
+APK debug local `build/artifacts/aula-presente-c9-1.0.4+5-debug.apk`, paquete `com.juanceron.aulapresente`, versión 1.0.4 y código 5. SHA-256 `6F915E37174A53F2A6E8FFD7A62104755C8B6E329A602B2BB42944593DEC9611`.
+
 ## Integración de C8 1.0.3+4 — 22/11/2026
 
 C9 integra `47e9dc59b7624503869989726baf51f61d6e86f7` desde la base `da2e7ecf5a1eb34263a1182c072e262b3b5bc117`. La APK se compiló en el commit de fusión `1190df8d0d5b2c4f7487a14c5de7957110717f76`. Las vistas y repositorios de asistencia, materias y cursos, así como las reglas e índices, coinciden con C8. El código de la galería y su acceso desde la bienvenida coinciden con la base de C9.

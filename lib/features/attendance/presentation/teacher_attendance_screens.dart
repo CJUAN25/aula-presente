@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../../schedule/domain/academic_date.dart';
@@ -588,30 +589,19 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
             description: 'Elige una clase, registra Presente o Ausente y finaliza la asistencia.',
           ),
           const SizedBox(height: 18),
-          CoursePanel(
-            padding: EdgeInsets.zero,
-            child: Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                leading: Icon(
-                  _hasPending == true
-                      ? Icons.mark_email_unread_outlined
-                      : Icons.inbox_outlined,
-                ),
-                title: const Text('Justificaciones pendientes'),
-                subtitle: Text(
-                  _checkingPending
-                      ? 'Consultando solicitudes…'
-                      : switch (_hasPending) {
-                          true => 'Hay solicitudes por revisar',
-                          false => 'Sin solicitudes pendientes',
-                          null => 'Abre la bandeja para consultar',
-                        },
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _saving ? null : _openPending,
-              ),
-            ),
+          AcademicCard(
+            icon: _hasPending == true
+                ? Icons.mark_email_unread_outlined
+                : Icons.inbox_outlined,
+            title: 'Justificaciones pendientes',
+            subtitle: _checkingPending
+                ? 'Consultando solicitudes…'
+                : switch (_hasPending) {
+                    true => 'Hay solicitudes por revisar',
+                    false => 'Sin solicitudes pendientes',
+                    null => 'Abre la bandeja para consultar',
+                  },
+            onTap: _saving ? null : _openPending,
           ),
           const SizedBox(height: 14),
           if (_openingMessage != null)

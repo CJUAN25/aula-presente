@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../domain/attendance_failure.dart';
@@ -784,11 +785,12 @@ class _TeacherAttendanceSessionScreenState
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          CoursePageHeading(
-            eyebrow:
+          AcademicCard(
+            icon: Icons.fact_check_outlined,
+            status:
                 '${widget.course.group} · ${attendanceModeLabel(session.mode)}',
             title: widget.course.subject,
-            description:
+            subtitle:
                 '${attendanceDateLabel(session.effectiveDate)} · ${attendanceTimeLabel(session.startMinute)}–${attendanceTimeLabel(session.endMinute)} · ${_statusLabel(session.status)}',
           ),
           const SizedBox(height: 16),

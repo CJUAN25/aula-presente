@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/presentation/academic_design.dart';
+
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../domain/attendance_failure.dart';
@@ -181,18 +183,12 @@ class _PendingJustificationsScreenState
         for (final item in _items)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: CoursePanel(
-              padding: EdgeInsets.zero,
-              child: Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  leading: const Icon(Icons.article_outlined),
-                  title: Text(item.studentName),
-                  subtitle: Text(_encounter(item)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _reviewing || _loading ? null : () => _review(item),
-                ),
-              ),
+            child: AcademicCard(
+              icon: Icons.article_outlined,
+              status: 'Pendiente de revisión',
+              title: item.studentName,
+              subtitle: _encounter(item),
+              onTap: _reviewing || _loading ? null : () => _review(item),
             ),
           ),
         if (_loading) const CourseLoading(message: 'Cargando justificaciones…'),

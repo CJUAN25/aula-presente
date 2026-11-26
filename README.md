@@ -4,7 +4,7 @@
 
 Hice Aula Presente para facilitar el registro de asistencia y la consulta de información académica. En muchos grupos la asistencia se lleva en listas separadas y luego cuesta saber qué ocurrió en cada clase. La app reúne los cursos, sus horarios, las matrículas y el registro de cada encuentro.
 
-C9 incorpora la revisión **1.0.3+4** de C8 y conserva la galería de demostración. La revisión corrige la consulta de justificaciones por horas, muestra todos los tramos en cada tarjeta docente y adelanta la carga de **Mis materias**. Para probar la asistencia en el TECNO, publica primero las reglas de esta revisión. Las APK de cada rama están en los seguimientos de [C8](docs/seguimiento_conjunto_8.md) y [C9](docs/seguimiento_conjunto_9.md).
+C9 **1.0.4+5** lleva el diseño de Aula a los espacios reales de estudiante y docente. Después de elegir tu espacio, puedes navegar con **Inicio**, **Materias** o **Cursos**, y **Perfil**. Las tarjetas de matrícula, cursos, asistencia y justificaciones muestran los datos de tu cuenta. La aplicación utiliza las reglas de Firestore verificadas con C8. [Seguimiento C9](docs/seguimiento_conjunto_9.md)
 
 ## Qué se puede hacer
 
@@ -90,7 +90,7 @@ La APK de depuración queda en `build/app/outputs/flutter-apk/app-debug.apk`. Co
 
 La configuración cliente incluida apunta al proyecto `aula-presente-movil-juan-2026`: `lib/firebase_options.dart` y `android/app/google-services.json`. Es configuración de cliente para Firebase; no son credenciales administrativas. Para iniciar sesión se necesita Internet, una cuenta propia y acceso al correo de verificación.
 
-Antes de instalar **1.0.3+4**, el propietario debe publicar el archivo completo `firestore.rules` en `aula-presente-movil-juan-2026`, base `(default)`. La revisión conserva el índice automático por `status` de la bandeja y el compuesto de `attendance_records`. La fuente activa consultada difiere de la nueva. El [seguimiento C8](docs/seguimiento_conjunto_8.md) registra la revisión exacta y los pasos de validación.
+La revisión visual de C9 utiliza el mismo `firestore.rules` e índices que C8. El cierre de C8 registra la publicación de las reglas en `aula-presente-movil-juan-2026`, base `(default)`. [Cierre de C8](https://github.com/CJUAN25/aula-presente/blob/feature/conjunto-8-asistencia-manual-v2/docs/seguimiento_conjunto_8.md)
 
 ## Documentación
 

@@ -1,4 +1,5 @@
 import 'package:aula_presente/features/attendance/domain/attendance_justification_request.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ import 'package:aula_presente/features/enrollments/domain/enrollment.dart';
 import 'package:aula_presente/features/enrollments/domain/enrollment_page.dart';
 import 'package:aula_presente/features/enrollments/domain/enrollment_repository.dart';
 import 'package:aula_presente/features/enrollments/domain/enrollment_status_change.dart';
+import 'package:aula_presente/features/enrollments/domain/pending_enrollment_result.dart';
 import 'package:aula_presente/features/enrollments/domain/student_candidate.dart';
 import 'package:aula_presente/features/schedule/domain/academic_date.dart';
 
@@ -221,11 +223,14 @@ class _FakeTeacherAccessRepository
   }
 }
 
-Widget _testApp(_FakeAuthRepository repository) => AulaPresenteApp(
+Widget _testApp(
+  _FakeAuthRepository repository, {
+  _FakeEnrollmentRepository? enrollments,
+}) => AulaPresenteApp(
   authRepository: repository,
   teacherAccessRepository: _FakeTeacherAccessRepository(),
   courseRepository: _FakeCourseRepository(),
-  enrollmentRepository: _FakeEnrollmentRepository(),
+  enrollmentRepository: enrollments ?? _FakeEnrollmentRepository(),
   courseEntryRepository: _FakeCourseEntryRepository(),
   attendanceRepository: _FakeAttendanceRepository(),
 );
@@ -233,8 +238,12 @@ Widget _testApp(_FakeAuthRepository repository) => AulaPresenteApp(
 class _FakeAttendanceRepository extends AttendanceRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #listJustificationRequests) return Future<List<AttendanceJustificationRequest>>.value([]);
-    if (invocation.memberName == #getMyJustification) return Future<AttendanceJustificationRequest?>.value(null);
+    if (invocation.memberName == #listJustificationRequests) {
+      return Future<List<AttendanceJustificationRequest>>.value([]);
+    }
+    if (invocation.memberName == #getMyJustification) {
+      return Future<AttendanceJustificationRequest?>.value(null);
+    }
     return super.noSuchMethod(invocation);
   }
 }
@@ -310,11 +319,21 @@ class _FakeCourseEntryRepository implements CourseEntryRepository {
 }
 
 class _FakeEnrollmentRepository implements EnrollmentRepository {
+  List<Enrollment> myCourses = const [];
+  int listMyCoursesCalls = 0;
+  int directoryCalls = 0;
+
   @override
   String? get currentUid => 'uid-estudiante';
 
   @override
-  Future<void> ensureStudentDirectoryEntry() async {}
+  Future<void> ensureStudentDirectoryEntry() async {
+    directoryCalls++;
+  }
+
+  @override
+  Future<PendingEnrollmentLinkSummary> linkOwnPendingEnrollments() async =>
+      PendingEnrollmentLinkSummary(rows: []);
 
   @override
   Future<StudentCandidate?> findStudentByEmail(String email) async => null;
@@ -367,7 +386,10 @@ class _FakeEnrollmentRepository implements EnrollmentRepository {
   Future<EnrollmentPage> listMyCourses({
     EnrollmentCursor? cursor,
     int pageSize = 25,
-  }) async => EnrollmentPage(items: const [], nextCursor: null);
+  }) async {
+    listMyCoursesCalls++;
+    return EnrollmentPage(items: myCourses, nextCursor: null);
+  }
 
   @override
   Future<int> countCourseStudents(String courseId) async => 0;
@@ -378,8 +400,12 @@ class _FakeEnrollmentRepository implements EnrollmentRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #listJustificationRequests) return Future<List<AttendanceJustificationRequest>>.value([]);
-    if (invocation.memberName == #getMyJustification) return Future<AttendanceJustificationRequest?>.value(null);
+    if (invocation.memberName == #listJustificationRequests) {
+      return Future<List<AttendanceJustificationRequest>>.value([]);
+    }
+    if (invocation.memberName == #getMyJustification) {
+      return Future<AttendanceJustificationRequest?>.value(null);
+    }
     return super.noSuchMethod(invocation);
   }
 }
@@ -535,6 +561,9 @@ void main() {
     expect(find.text('Solicitar acceso docente'), findsOneWidget);
     await tester.tap(find.text('Estudiante'));
     await tester.pumpAndSettle();
+    expect(find.text('Aula'), findsOneWidget);
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
     expect(find.text('Perfil estudiante'), findsOneWidget);
     expect(find.text('Persona Estudiante'), findsOneWidget);
   });
@@ -563,6 +592,15 @@ void main() {
       expect(find.text('¿En qué espacio entrarás?'), findsOneWidget);
       expect(find.text('Docente'), findsNothing);
       await tester.tap(find.text('Estudiante'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aula'), findsOneWidget);
+      await tester.tap(find.text('Materias'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mis materias'), findsOneWidget);
+      await tester.tap(find.text('Inicio'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aula'), findsOneWidget);
+      await tester.tap(find.text('Perfil'));
       await tester.pumpAndSettle();
       expect(find.text('Perfil estudiante'), findsOneWidget);
       expect(find.text('Registros de prueba'), findsOneWidget);
@@ -654,6 +692,12 @@ void main() {
   testWidgets('al reiniciar restaura una sesión student verificada', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(640, 1688);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final repository = _FakeAuthRepository()
       ..restoreResult = const AuthAccess(
         status: AuthAccessStatus.student,
@@ -662,15 +706,40 @@ void main() {
         name: 'Ana Pérez',
         roles: ['student'],
       );
-    await tester.pumpWidget(_testApp(repository));
+    final enrollments = _FakeEnrollmentRepository()
+      ..myCourses = const [
+        Enrollment(
+          courseId: 'logica',
+          studentUid: 'uid-estudiante',
+          ownerUid: 'uid-docente',
+          name: 'Ana Pérez',
+          email: 'ana@example.test',
+          studentCode: null,
+          subject: 'Lógica',
+          group: '1',
+          period: '2026-2',
+          status: 'active',
+          createdAt: null,
+        ),
+      ];
+    await tester.pumpWidget(_testApp(repository, enrollments: enrollments));
     await tester.pumpAndSettle();
 
     expect(find.text('¿En qué espacio entrarás?'), findsOneWidget);
     await tester.tap(find.text('Estudiante'));
     await tester.pumpAndSettle();
+    expect(find.text('Aula'), findsOneWidget);
+    expect(find.text('Lógica'), findsOneWidget);
+    await tester.tap(find.text('Materias'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lógica'), findsOneWidget);
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
     expect(find.text('Perfil estudiante'), findsOneWidget);
     expect(find.text('Ana Pérez'), findsOneWidget);
     expect(find.text('Tu clase empieza aquí.'), findsNothing);
+    expect(enrollments.listMyCoursesCalls, 1);
+    expect(enrollments.directoryCalls, 1);
   });
 
   testWidgets('un perfil ausente explica el bloqueo sin asignar un rol', (

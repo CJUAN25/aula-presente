@@ -4,6 +4,7 @@ import '../../../app/enrollment_route_observer.dart';
 import '../../../app/attendance_repository_scope.dart';
 import '../../../app/course_entry_repository_scope.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../course_entry/presentation/student_course_entry_screens.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_detail_screen.dart';
@@ -19,9 +20,20 @@ import '../domain/pending_enrollment_result.dart';
 import 'enrollment_components.dart';
 
 class StudentCoursesScreen extends StatefulWidget {
-  const StudentCoursesScreen({super.key, required this.repository});
+  const StudentCoursesScreen({
+    super.key,
+    required this.repository,
+    this.home = false,
+    this.studentName,
+    this.onOpenCourses,
+    this.inWorkspace = false,
+  });
 
   final EnrollmentRepository repository;
+  final bool home;
+  final String? studentName;
+  final VoidCallback? onOpenCourses;
+  final bool inWorkspace;
 
   @override
   State<StudentCoursesScreen> createState() => _StudentCoursesScreenState();
@@ -249,6 +261,95 @@ class _StudentCoursesScreenState extends State<StudentCoursesScreen> {
     );
   }
 
+  void _openSchedule() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => StudentScheduleScreen(repository: widget.repository),
+      ),
+    );
+  }
+
+  void _openJoinCode() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => StudentCourseCodeScreen(
+          repository: CourseEntryRepositoryScope.read(context),
+          enrollmentRepository: widget.repository,
+        ),
+      ),
+    );
+  }
+
+  Widget _homeContent() {
+    final first = _items.firstOrNull;
+    final name = widget.studentName?.trim().split(RegExp(r'\s+')).first;
+    final linkCard = _pendingLinkCard();
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: CourseContent(
+        key: const PageStorageKey('student-home-content'),
+        children: [
+          CoursePageHeading(
+            eyebrow: 'Espacio estudiante',
+            title: 'Aula',
+            description: name == null || name.isEmpty ? null : 'Hola, $name',
+          ),
+          const SizedBox(height: 16),
+          if (_loading && first == null)
+            const CourseLoading(message: 'Cargando tus materias…'),
+          if (_error != null) ...[
+            EnrollmentFailureCard(error: _error, onRetry: _refresh),
+            const SizedBox(height: 12),
+          ],
+          if (first != null) ...[
+            AcademicCard(
+              title: first.subject,
+              subtitle: 'Grupo ${first.group} · ${first.period}',
+              status: 'Materia activa',
+              icon: Icons.code_rounded,
+              onTap: () => _openCourse(first),
+            ),
+            const SizedBox(height: 16),
+          ] else if (!_loading && _error == null && !_publishing) ...[
+            const CourseStateCard(
+              title: 'Aún no tienes materias inscritas',
+              message: 'Vincula una materia o pide al docente que confirme tu matrícula.',
+              icon: Icons.menu_book_outlined,
+            ),
+            const SizedBox(height: 10),
+            CoursePrimaryButton(
+              label: 'Vincular primera materia',
+              icon: Icons.key_outlined,
+              onPressed: _openJoinCode,
+              expandForText: true,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (_publishing) ...[
+            const CourseLoading(message: 'Comprobando tu inscripción…'),
+            const SizedBox(height: 12),
+          ],
+          if (linkCard != null) ...[linkCard, const SizedBox(height: 12)],
+          const CourseSectionHeading(title: 'Tu actividad'),
+          const SizedBox(height: 10),
+          AcademicCard(
+            title: 'Mi horario',
+            subtitle: 'Consulta tus próximos encuentros previstos',
+            icon: Icons.today_outlined,
+            onTap: _openSchedule,
+          ),
+          const SizedBox(height: 10),
+          AcademicCard(
+            title: 'Mis materias',
+            subtitle: 'Cursos inscritos, asistencia y justificaciones',
+            icon: Icons.menu_book_outlined,
+            onTap: widget.onOpenCourses,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_sessionUid == null || widget.repository.currentUid != _sessionUid) {
@@ -269,12 +370,14 @@ class _StudentCoursesScreenState extends State<StudentCoursesScreen> {
               .toList();
     final pendingLinkCard = _pendingLinkCard();
     return CoursePage(
-      title: 'Mis materias',
-      leading: IconButton(
-        tooltip: 'Volver al perfil',
-        onPressed: () => Navigator.of(context).maybePop(),
-        icon: const Icon(Icons.arrow_back),
-      ),
+      title: widget.home ? 'Aula Presente' : 'Mis materias',
+      leading: widget.inWorkspace
+          ? const SizedBox.shrink()
+          : IconButton(
+              tooltip: 'Volver al perfil',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back),
+            ),
       actions: [
         IconButton(
           tooltip: 'Actualizar materias',
@@ -287,99 +390,99 @@ class _StudentCoursesScreenState extends State<StudentCoursesScreen> {
               : const Icon(Icons.refresh),
         ),
       ],
-      child: CourseContent(
-        children: [
-          const CoursePageHeading(title: 'Tu semestre,\nen un solo lugar.'),
-          const SizedBox(height: 16),
-          if (_publishing)
-            const CourseStateCard(
-              title: 'Comprobando tu inscripción',
-              message: 'Actualizando la entrada del perfil y buscando altas confirmadas por el docente.',
-              color: AppColors.information,
-              icon: Icons.sync,
-            ),
-          if (pendingLinkCard != null) ...[
-            pendingLinkCard,
-            const SizedBox(height: 16),
-          ],
-          TextField(
-            controller: _search,
-            decoration: enrollmentInputDecoration(
-              'Buscar materia',
-              'Nombre o grupo entre los cursos cargados',
-            ).copyWith(prefixIcon: const Icon(Icons.search)),
-          ),
-          const SizedBox(height: 16),
-          if (_loading && _items.isEmpty)
-            const CourseLoading(message: 'Cargando tus materias…'),
-          if (_error != null) ...[
-            EnrollmentFailureCard(error: _error, onRetry: _refresh),
-            const SizedBox(height: 16),
-          ],
-          if (!_loading && !_publishing && _error == null && _items.isEmpty)
-            const CourseStateCard(
-              title: 'Aún no tienes materias inscritas',
-              message: 'El docente debe agregar tu cuenta existente al curso. No necesitas un código de unión para esta entrega.',
-              icon: Icons.menu_book_outlined,
-            ),
-          if (query.isNotEmpty && visible.isEmpty && _items.isNotEmpty)
-            const CourseStateCard(
-              title: 'Sin coincidencias cargadas',
-              message: 'Comprueba el nombre o carga más cursos para ampliar la búsqueda.',
-            ),
-          for (final item in visible)
-            EnrollmentTile(
-              title: item.subject,
-              subtitle: 'Grupo ${item.group} · ${item.period}',
-              iconAsset: '51a24.svg',
-              onTap: () => _openCourse(item),
-            ),
-          if (_hasMore && _items.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            CourseSecondaryButton(
-              label: _loading ? 'Cargando…' : 'Cargar más materias',
-              onPressed: _loading ? null : () => _load(),
-            ),
-          ],
-          const SizedBox(height: 16),
-          CourseSecondaryButton(
-            label: 'Mi horario',
-            icon: Icons.calendar_month_outlined,
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    StudentScheduleScreen(repository: widget.repository),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          CourseSecondaryButton(
-            label: 'Vincular otra materia',
-            icon: Icons.key_outlined,
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => StudentCourseCodeScreen(
-                  repository: CourseEntryRepositoryScope.read(context),
-                  enrollmentRepository: widget.repository,
+      child: widget.home
+          ? _homeContent()
+          : CourseContent(
+              key: const PageStorageKey('student-courses-content'),
+              children: [
+                const CoursePageHeading(
+                  title: 'Tus materias, en un solo lugar.',
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          CourseSecondaryButton(
-            label: 'Consultar solicitudes de ingreso',
-            icon: Icons.assignment_outlined,
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => MyJoinRequestsScreen(
-                  repository: CourseEntryRepositoryScope.read(context),
-                  enrollmentRepository: widget.repository,
+                const SizedBox(height: 16),
+                if (_publishing)
+                  const CourseStateCard(
+                    title: 'Comprobando tu inscripción',
+                    message: 'Actualizando la entrada del perfil y buscando altas confirmadas por el docente.',
+                    color: AppColors.information,
+                    icon: Icons.sync,
+                  ),
+                if (pendingLinkCard != null) ...[
+                  pendingLinkCard,
+                  const SizedBox(height: 16),
+                ],
+                TextField(
+                  controller: _search,
+                  decoration: enrollmentInputDecoration(
+                    'Buscar materia',
+                    'Nombre o grupo entre los cursos cargados',
+                  ).copyWith(prefixIcon: const Icon(Icons.search)),
                 ),
-              ),
+                const SizedBox(height: 16),
+                if (_loading && _items.isEmpty)
+                  const CourseLoading(message: 'Cargando tus materias…'),
+                if (_error != null) ...[
+                  EnrollmentFailureCard(error: _error, onRetry: _refresh),
+                  const SizedBox(height: 16),
+                ],
+                if (!_loading &&
+                    !_publishing &&
+                    _error == null &&
+                    _items.isEmpty)
+                  const CourseStateCard(
+                    title: 'Aún no tienes materias inscritas',
+                    message: 'El docente debe agregar tu cuenta existente al curso. No necesitas un código de unión para esta entrega.',
+                    icon: Icons.menu_book_outlined,
+                  ),
+                if (query.isNotEmpty && visible.isEmpty && _items.isNotEmpty)
+                  const CourseStateCard(
+                    title: 'Sin coincidencias cargadas',
+                    message: 'Comprueba el nombre o carga más cursos para ampliar la búsqueda.',
+                  ),
+                for (final item in visible)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AcademicCard(
+                      title: item.subject,
+                      subtitle: 'Grupo ${item.group} · ${item.period}',
+                      status: 'Materia activa',
+                      icon: Icons.code_rounded,
+                      onTap: () => _openCourse(item),
+                    ),
+                  ),
+                if (_hasMore && _items.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  CourseSecondaryButton(
+                    label: _loading ? 'Cargando…' : 'Cargar más materias',
+                    onPressed: _loading ? null : () => _load(),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                CourseSecondaryButton(
+                  label: 'Mi horario',
+                  icon: Icons.calendar_month_outlined,
+                  onPressed: _openSchedule,
+                ),
+                const SizedBox(height: 16),
+                CourseSecondaryButton(
+                  label: 'Vincular otra materia',
+                  icon: Icons.key_outlined,
+                  onPressed: _openJoinCode,
+                ),
+                const SizedBox(height: 12),
+                CourseSecondaryButton(
+                  label: 'Consultar solicitudes de ingreso',
+                  icon: Icons.assignment_outlined,
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => MyJoinRequestsScreen(
+                        repository: CourseEntryRepositoryScope.read(context),
+                        enrollmentRepository: widget.repository,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../auth/domain/auth_access.dart';
 import '../../schedule/domain/academic_date.dart';
 import '../../schedule/domain/planned_meeting.dart';
@@ -183,35 +184,27 @@ class _TeacherCoursesScreenState extends State<TeacherCoursesScreen> {
           onSelected: (value) {
             if (value == 'refresh') _reload();
             if (value == 'profile') widget.onOpenProfile();
+            if (value == 'agenda') setState(() => _selectedTab = 2);
             if (value == 'sign_out') _confirmSignOut();
           },
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'refresh', child: Text('Actualizar cursos')),
+            PopupMenuItem(value: 'agenda', child: Text('Mi agenda docente')),
             PopupMenuItem(value: 'profile', child: Text('Perfil docente')),
             PopupMenuItem(value: 'sign_out', child: Text('Cerrar sesión')),
           ],
         ),
       ],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedTab,
-        onDestinationSelected: (index) => setState(() => _selectedTab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Inicio',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Cursos',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'Agenda',
-          ),
-        ],
+      bottomNavigationBar: AcademicNavigation(
+        selectedIndex: _selectedTab == 1 ? 1 : 0,
+        coursesLabel: 'Cursos',
+        onSelected: (index) {
+          if (index == 2) {
+            widget.onOpenProfile();
+          } else {
+            setState(() => _selectedTab = index);
+          }
+        },
       ),
       floatingActionButton: _selectedTab == 1
           ? FloatingActionButton.extended(
@@ -299,31 +292,12 @@ class _TeacherCoursesScreenState extends State<TeacherCoursesScreen> {
                 : '${_firstName(widget.access.name)}, consulta tus cursos y encuentros previstos.',
           ),
           const SizedBox(height: 20),
-          CoursePanel(
-            color: AppColors.glass.withValues(alpha: 0.72),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const CourseStatePill(
-                  label: 'Cursos propios',
-                  icon: Icons.verified_user_outlined,
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  '${courses.length}',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 36,
-                    height: 44 / 36,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const Text(
-                  'cursos guardados en tu cuenta',
-                  style: TextStyle(color: AppColors.muted, height: 1.5),
-                ),
-              ],
-            ),
+          AcademicCard(
+            title: '${courses.length}',
+            subtitle: 'Cursos guardados en tu cuenta',
+            status: 'Cursos propios',
+            icon: Icons.school_outlined,
+            onTap: () => setState(() => _selectedTab = 1),
           ),
           const SizedBox(height: 22),
           CourseSectionHeading(
@@ -362,10 +336,11 @@ class _TeacherCoursesScreenState extends State<TeacherCoursesScreen> {
             onPressed: _openCreateFlow,
           ),
           const SizedBox(height: 8),
-          CourseSecondaryButton(
-            label: 'Consultar mis cursos',
+          AcademicCard(
+            title: 'Consultar mis cursos',
+            subtitle: 'Estudiantes, horarios y asistencia',
             icon: Icons.menu_book_outlined,
-            onPressed: () => setState(() => _selectedTab = 1),
+            onTap: () => setState(() => _selectedTab = 1),
           ),
         ],
       ),
@@ -437,6 +412,10 @@ class _TeacherCoursesScreenState extends State<TeacherCoursesScreen> {
     final end = withinDays == null ? null : today.addDays(withinDays);
     final meetings = <PlannedMeeting>[];
     for (final course in courses) {
+      if (course.schedule.endDate.compareTo(today) < 0 ||
+          (end != null && course.schedule.startDate.compareTo(end) > 0)) {
+        continue;
+      }
       for (final meeting in generatePlannedMeetings(
         courseId: course.id,
         schedule: course.schedule,
@@ -579,62 +558,11 @@ class _CourseTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: CoursePanel(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(
-                Icons.menu_book_outlined,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    course.subject,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 16,
-                      height: 23 / 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Grupo ${course.group} · ${course.period}',
-                    softWrap: true,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13,
-                      height: 19 / 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right, color: AppColors.muted),
-          ],
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => AcademicCard(
+    title: course.subject,
+    subtitle: 'Grupo ${course.group} ? ${course.period}',
+    icon: Icons.menu_book_outlined,
+    onTap: onTap,
   );
 }
 
@@ -650,58 +578,13 @@ class _MeetingPreviewTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: CoursePanel(
-        padding: const EdgeInsets.all(15),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.event_note_outlined, color: AppColors.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    course?.subject ?? 'Curso',
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${_weekdayName(meeting.weekday)} ${_dateLabel(meeting.date)} · ${meeting.startTime}–${meeting.endTime}',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13,
-                      height: 20 / 13,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  const Text(
-                    'Encuentro previsto',
-                    style: TextStyle(
-                      color: AppColors.information,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (onTap != null) ...[
-              const SizedBox(width: 6),
-              const Icon(Icons.chevron_right, color: AppColors.muted),
-            ],
-          ],
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => AcademicCard(
+    title: course?.subject ?? 'Curso',
+    subtitle:
+        '${_weekdayName(meeting.weekday)} ${_dateLabel(meeting.date)} ? ${meeting.startTime}?${meeting.endTime}',
+    status: 'Encuentro previsto',
+    icon: Icons.event_note_outlined,
+    onTap: onTap,
   );
 }
 

@@ -9,6 +9,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/attendance_repository_scope.dart';
 import '../../../app/enrollment_repository_scope.dart';
 import '../../../app/enrollment_route_observer.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../enrollments/domain/enrollment_failure.dart';
 import '../../enrollments/domain/enrollment_repository.dart';
 import '../../enrollments/presentation/enrollment_components.dart';
@@ -40,10 +41,11 @@ class CourseDetailScreen extends StatelessWidget {
       ),
       child: CourseContent(
         children: [
-          CoursePageHeading(
-            eyebrow: 'Curso docente',
+          AcademicCard(
+            icon: Icons.school_outlined,
+            status: 'Curso docente',
             title: course.subject,
-            description: 'Consulta el grupo, el período y el horario previsto.',
+            subtitle: 'Grupo ${course.group} · ${course.period}',
           ),
           const SizedBox(height: 20),
           CoursePanel(
@@ -101,7 +103,7 @@ class CourseDetailScreen extends StatelessWidget {
           const SizedBox(height: 10),
           const CourseStateCard(
             title: 'Inscripción manual',
-            message: 'Agrega cuentas existentes y consulta estudiantes inscritos. Excel e invitaciones estarán disponibles después.',
+            message: 'Gestiona estudiantes inscritos, listas de Excel e invitaciones.',
             icon: Icons.group_add_outlined,
           ),
           const SizedBox(height: 18),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../application/attendance_course_summary_calculator.dart';
@@ -126,6 +127,31 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                   ),
                   const SizedBox(height: 10),
                   if (summary.hasAttendance) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: AcademicMetrics(
+                        values: [
+                          (
+                            '${summary.registeredUnits}',
+                            mode == AttendanceMode.minutes
+                                ? 'Minutos registrados'
+                                : 'Clases registradas',
+                          ),
+                          (
+                            '${summary.countedAbsenceUnits}',
+                            mode == AttendanceMode.minutes
+                                ? 'Minutos de falta'
+                                : 'Faltas computables',
+                          ),
+                          (
+                            '${summary.justifiedUnits}',
+                            mode == AttendanceMode.minutes
+                                ? 'Minutos justificados'
+                                : 'Faltas justificadas',
+                          ),
+                        ],
+                      ),
+                    ),
                     Text(
                       '${mode == AttendanceMode.meeting ? '${summary.countedAbsenceUnits} ${summary.countedAbsenceUnits == 1 ? 'falta' : 'faltas'}' : attendanceUnitsLabel(summary.countedAbsenceUnits, mode ?? AttendanceMode.meeting)} de ${attendanceUnitsLabel(summary.registeredUnits, mode ?? AttendanceMode.meeting)} computables',
                       style: const TextStyle(color: AppColors.muted),

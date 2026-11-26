@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/presentation/academic_design.dart';
 import '../../../app/course_repository_scope.dart';
 import '../../../app/enrollment_repository_scope.dart';
 import '../../../app/teacher_access_repository_scope.dart';
@@ -422,36 +423,7 @@ class StudentProfileScreen extends StatefulWidget {
 class _StudentProfileScreenState extends State<StudentProfileScreen> {
   bool _busy = false;
   String? _error;
-  bool _directoryStarted = false;
-  bool _directoryBusy = false;
-  Object? _directoryError;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_directoryStarted) {
-      _directoryStarted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_publishDirectory());
-      });
-    }
-  }
-
-  Future<void> _publishDirectory() async {
-    if (_directoryBusy) return;
-    setState(() {
-      _directoryBusy = true;
-      _directoryError = null;
-    });
-    try {
-      await EnrollmentRepositoryScope.read(context)
-          .ensureStudentDirectoryEntry();
-    } catch (error) {
-      if (mounted) setState(() => _directoryError = error);
-    } finally {
-      if (mounted) setState(() => _directoryBusy = false);
-    }
-  }
+  int _selectedTab = 0;
 
   Future<void> _signOut() async {
     setState(() {
@@ -481,8 +453,32 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     repository: widget.repository,
     initialAccess: widget.access,
     requiredRole: 'student',
-    builder: _buildProfile,
+    builder: _buildWorkspace,
   );
+
+  Widget _buildWorkspace(BuildContext context, AuthAccess access) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _selectedTab == 2 ? 1 : 0,
+        children: [
+          StudentCoursesScreen(
+            key: ValueKey(access.uid),
+            repository: EnrollmentRepositoryScope.read(context),
+            home: _selectedTab == 0,
+            inWorkspace: true,
+            studentName: access.name,
+            onOpenCourses: () => setState(() => _selectedTab = 1),
+          ),
+          _buildProfile(context, access),
+        ],
+      ),
+      bottomNavigationBar: AcademicNavigation(
+        selectedIndex: _selectedTab,
+        coursesLabel: 'Materias',
+        onSelected: (index) => setState(() => _selectedTab = index),
+      ),
+    );
+  }
 
   Widget _buildProfile(BuildContext context, AuthAccess access) {
     return AuthPage(
@@ -526,33 +522,6 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          if (_directoryError != null) ...[
-            NoticeCard(
-              title: 'Tu cuenta aún no aparece para agregados manuales',
-              body: 'No pudimos actualizar tus datos de búsqueda. Revisa la conexión y vuelve a intentarlo. Tus cursos inscritos se consultan por separado.',
-              icon: 'fcc39.svg',
-              isError: true,
-            ),
-            const SizedBox(height: 10),
-            SecondaryButton(
-              label: 'Reintentar actualización',
-              onPressed: _directoryBusy ? null : _publishDirectory,
-            ),
-            const SizedBox(height: 12),
-          ],
-          ActionCard(
-            title: 'Mis materias',
-            body: 'Cursos en los que estás inscrito y horario previsto',
-            leading: '49279.svg',
-            trailing: '8aca9.svg',
-            onTap: () => _push(
-              context,
-              StudentCoursesScreen(
-                repository: EnrollmentRepositoryScope.read(context),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
           const ActionCard(
             title: 'Permisos del teléfono',
             body: 'Configuración del dispositivo',
@@ -587,8 +556,6 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             icon: '13650.svg',
             onPressed: _busy ? null : _signOut,
           ),
-          const SizedBox(height: 20),
-          const _PreviewBottomNavigation(teacher: false),
         ],
       ),
     );

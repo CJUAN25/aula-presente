@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/presentation/academic_design.dart';
+
 import '../../../app/theme/app_theme.dart';
 import '../mockup_catalog.dart';
 import '../mockup_frame.dart';
@@ -854,43 +856,9 @@ class _PreviewNavigation extends StatelessWidget {
   final MockupRole role;
 
   @override
-  Widget build(BuildContext context) {
-    final secondLabel = role == MockupRole.teacher ? 'Cursos' : 'Materias';
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.outline, width: 0.5)),
-      ),
-      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _navItem(Icons.home_outlined, 'Inicio', true),
-          _navItem(Icons.menu_book_outlined, secondLabel, false),
-          _navItem(Icons.person_outline_rounded, 'Perfil', false),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(IconData icon, String label, bool selected) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(
-        icon,
-        size: 19,
-        color: selected ? AppColors.primary : AppColors.muted,
-      ),
-      const SizedBox(height: 2),
-      Text(
-        label,
-        style: TextStyle(
-          color: selected ? AppColors.primary : AppColors.muted,
-          fontSize: 10,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => AcademicNavigation(
+    selectedIndex: 0,
+    coursesLabel: role == MockupRole.teacher ? 'Cursos' : 'Materias',
   );
 }
 
@@ -921,58 +889,14 @@ Widget _courseCard(MockupFrame frame) {
     _ =>
       frame.role == MockupRole.teacher ? 'Curso de prueba' : 'Materia activa',
   };
-  return Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: AppColors.outline.withValues(alpha: 0.75)),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: AppColors.glass,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: AppColors.primary),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                status,
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                courseName,
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                frame.role == MockupRole.teacher
-                    ? 'Grupo 2 · Aula 204'
-                    : 'Grupo 2 · Docente de prueba',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        const Icon(Icons.chevron_right, color: AppColors.muted),
-      ],
-    ),
+  return AcademicCard(
+    icon: icon,
+    title: courseName,
+    status: status,
+    subtitle: frame.role == MockupRole.teacher
+        ? 'Grupo 2 · Aula 204'
+        : 'Grupo 2 · Docente de prueba',
+    trailingChevron: true,
   );
 }
 
@@ -1071,12 +995,8 @@ Widget _metricsCard(MockupFrame frame) => Container(
   ),
   child: Column(
     children: [
-      Row(
-        children: [
-          Expanded(child: _metric('20', 'Realizadas')),
-          Expanded(child: _metric('16', 'Asistencias')),
-          Expanded(child: _metric('4', 'Faltas')),
-        ],
+      const AcademicMetrics(
+        values: [('20', 'Realizadas'), ('16', 'Asistencias'), ('4', 'Faltas')],
       ),
       const SizedBox(height: 14),
       ClipRRect(
@@ -1516,24 +1436,6 @@ Widget _stateCard(MockupFrame frame) {
   };
   return _infoCard(icon, '$label. $detail', color);
 }
-
-Widget _metric(String value, String label) => Column(
-  children: [
-    Text(
-      value,
-      style: const TextStyle(
-        color: AppColors.primary,
-        fontSize: 20,
-        fontWeight: FontWeight.w800,
-      ),
-    ),
-    Text(
-      label,
-      textAlign: TextAlign.center,
-      style: const TextStyle(color: AppColors.muted, fontSize: 10),
-    ),
-  ],
-);
 
 Widget _sectionTitle(String text) => Text(
   text,
