@@ -199,7 +199,7 @@ class FirestoreEnrollmentRepository implements EnrollmentRepository {
     try {
       EnrollmentValidator.documentId(courseId);
       _validatePageSize(pageSize);
-      _validatePendingStatus(status, includeLinked: false);
+      _validatePendingStatus(status, includeLinked: true);
       final user = _requireVerifiedUser();
       final uid = user.uid;
       await _requireProfile(user, role: 'teacher');

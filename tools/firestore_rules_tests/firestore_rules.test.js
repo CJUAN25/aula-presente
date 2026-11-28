@@ -5810,3 +5810,46 @@ test("C8 optional calendar reason keeps immutable history private to owner",asyn
  await assertPermissionDenied(getDoc(doc(student,ref.path,'events','1')));
  await assertPermissionDenied(updateDoc(doc(ref,'events','2'),{changedBy:'student'}));
 });
+test("C10 shares only course state and one's current eligibility", async () => {
+  const id = "semester";
+  await seedCourse("c10-owner", id);
+  await seedProfile("c10-owner", "owner@example.test", ["teacher"]);
+  await seedProfile("c10-dual", "dual@example.test", ["student", "teacher"]);
+  await seedProfile("c10-student", "student@example.test", ["student"]);
+  await seedProfile("c10-outsider", "outsider@example.test", ["teacher"]);
+  const path = ["courses", id];
+  await testEnvironment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const [uid, email] of [["c10-dual", "dual@example.test"], ["c10-student", "student@example.test"]]) {
+      await setDoc(doc(db, ...path, "enrollments", uid), {studentUid: uid, status: "active", email, ownerUid: "c10-owner"});
+    }
+    await setDoc(doc(db, ...path, "attendance_config", "current"), {mode: "minutes"});
+    await setDoc(doc(db, ...path, "attendance_sessions", "class"), {status: "inProgress", privateField: "internal"});
+  });
+  const owner = userContext("c10-owner", "owner@example.test", true);
+  const dual = userContext("c10-dual", "dual@example.test", true);
+  const student = userContext("c10-student", "student@example.test", true);
+  const outsider = userContext("c10-outsider", "outsider@example.test", true);
+  const eligibility = (db) => doc(db, ...path, "semester_eligibility", "c10-dual");
+  const payload = {dates: ["2026-11-16"], event: null, link: null};
+  const mode = (db) => doc(db, ...path, "semester_mode", "current");
+  const state = (db) => doc(db, ...path, "semester_sessions", "class");
+  assert.equal((await assertSucceeds(getDoc(eligibility(dual)))).exists(), false);
+  await assertSucceeds(setDoc(mode(owner), {mode: "minutes"}));
+  await assertFails(setDoc(mode(owner), {mode: "meeting"}));
+  await assertSucceeds(setDoc(state(owner), {status: "inProgress"}));
+  await assertFails(setDoc(state(owner), {status: "inProgress", privateField: "internal"}));
+  await assertSucceeds(setDoc(eligibility(owner), payload));
+  await assertSucceeds(getDoc(mode(student)));
+  await assertSucceeds(getDocs(collection(dual, ...path, "semester_sessions")));
+  await assertSucceeds(getDoc(eligibility(dual)));
+  await assertFails(getDoc(eligibility(student)));
+  await assertFails(getDoc(eligibility(outsider)));
+  await assertFails(getDoc(mode(outsider)));
+  await assertFails(getDoc(doc(dual, ...path, "attendance_sessions", "class")));
+  await assertFails(setDoc(eligibility(dual), payload));
+  await assertFails(setDoc(state(outsider), {status: "inProgress"}));
+  await testEnvironment.withSecurityRulesDisabled((context) =>
+    updateDoc(doc(context.firestore(), ...path, "enrollments", "c10-dual"), {lastStatusEventId: "new"}));
+  await assertFails(getDoc(eligibility(dual)));
+});

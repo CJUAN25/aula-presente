@@ -1056,6 +1056,53 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /semester_mode/current {
+        allow get: if studentEnrolledInCourse(courseId) || ownsExistingCourse(courseId);
+        allow create, update: if ownsExistingCourse(courseId)
+          && request.resource.data.keys().hasOnly(['mode'])
+          && request.resource.data.mode == getAfter(
+            /databases/$(database)/documents/courses/$(courseId)/attendance_config/current
+          ).data.mode;
+      }
+
+      match /semester_sessions/{occurrenceId} {
+        allow get, list: if studentEnrolledInCourse(courseId) || ownsExistingCourse(courseId);
+        allow create, update: if ownsExistingCourse(courseId)
+          && request.resource.data.keys().hasOnly(['status'])
+          && request.resource.data.status == getAfter(
+            /databases/$(database)/documents/courses/$(courseId)/attendance_sessions/$(occurrenceId)
+          ).data.status;
+      }
+
+      match /semester_eligibility/{studentUid} {
+        function enrollment() {
+          return get(/databases/$(database)/documents/courses/$(courseId)/enrollments/$(studentUid)).data;
+        }
+
+        function linkedMarker(row) {
+          let pending = /databases/$(database)/documents/courses/$(courseId)/pending_enrollments/$(row.email);
+          return exists(pending) && get(pending).data.status == 'linked'
+            ? get(pending).data.lastEventId : null;
+        }
+
+        function currentEligibility(data) {
+          let row = enrollment();
+          return data.event == row.get('lastStatusEventId', null)
+            && data.link == linkedMarker(row);
+        }
+
+        allow get: if (request.auth != null && request.auth.uid == studentUid
+          && studentEnrolledInCourse(courseId)
+          && (resource == null || currentEligibility(resource.data)))
+          || ownsExistingCourse(courseId);
+        allow list: if ownsExistingCourse(courseId);
+        allow create, update: if ownsExistingCourse(courseId)
+          && request.resource.data.keys().hasOnly(['event', 'link', 'dates'])
+          && (request.resource.data.dates == null
+            || (request.resource.data.dates is list && request.resource.data.dates.size() <= 366))
+          && currentEligibility(request.resource.data);
+      }
+
       match /attendance_calendar/{occurrenceId} {
         function validAttendanceCalendarChange(occurrenceId, change) {
           return change.keys().hasAll([

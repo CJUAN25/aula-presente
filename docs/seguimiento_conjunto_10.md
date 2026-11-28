@@ -12,7 +12,15 @@ Pasaron tres pruebas dirigidas: 100 encuentros con dos faltas y cancelación, do
 
 La elegibilidad debe proceder del historial completo C5–C7 y del resolver C8. Para un historial incompleto o ambiguo se debe indicar que no es posible calcularlo, sin inventar fecha de ingreso o reincorporación. El estudiante puede leer su proyección de calendario, pero actualmente `getConfig`, la lista de sesiones y los eventos de matrícula exigen docente. Esto impide determinar con los accesos existentes la modalidad antes del primer resultado, el estado de publicación de cada sesión o la elegibilidad histórica completa del estudiante. Será necesario diseñar y probar una proyección o permisos mínimos antes de integrar cifras confiables.
 
-## Pendientes y siguiente acción
+## Bloque 1 — acceso y estados de C10
+
+Las reglas agregan tres proyecciones acotadas al curso. `semester_mode/current` contiene la modalidad. `semester_sessions` contiene únicamente el estado de cada sesión y cambia junto con la transición C8. `semester_eligibility/{uid}` contiene días civiles aplicables y los marcadores de versión de la matrícula propia. El estudiante activo y verificado solo puede hacer un get de su propia elegibilidad vigente. El propietario genera las proyecciones al abrir o actualizar Estadísticas, incluida la carga inicial de cursos anteriores a C10. Las reglas comprueban modalidad y estado contra sus fuentes y rechazan la elegibilidad cuando cambia una matrícula o una vinculación. Para ese caso, el docente puede actualizar Estadísticas y el estudiante puede reintentar el resumen. Ninguna proyección registra totales ni expone marcas, nombres de compañeros o eventos administrativos.
+
+La elegibilidad reutiliza el resolver de fechas de C8. Solo se leen eventos cuando existe un marcador de cambio o una vinculación histórica. Las autorizaciones vinculadas se consultan por páginas con el índice existente. Un historial de identidad ambiguo devuelve un resumen pendiente. El historial publicado sigue disponible. El cálculo distingue clases futuras, abiertas, realizadas y por publicar. La anulación en tránsito o completa excluye una ocurrencia y la restauración la recupera al finalizar. Se probó el umbral exacto y el margen de 18 clases sobre 100 y 17 sobre 99.
+
+Verificación del bloque. Cuatro casos del calculador pasaron, junto con la prueba dirigida de reglas con propietario, docente ajeno, estudiante y cuenta dual. El `--dry-run` confirmó compilación. Se preservan el recorrido y las escrituras originales de C8 para las marcas y justificaciones.
+
+## Pendientes y siguiente acción al iniciar C10
 
 1. Completar y probar el cálculo de futuros, sesiones pendientes, anulación en curso y elegibilidad a fecha efectiva, con el mismo conjunto de datos para todos los consumidores.
 2. Diseñar el acceso mínimo de estudiante y docente a los datos derivados, conservando el aislamiento. Probar reglas en el emulador y la compilación remota si cambian.

@@ -101,6 +101,7 @@ void main() {
       (after.scheduledUnits, after.countedAbsenceUnits, after.excludedUnits),
       (99, 2, 1),
     );
+    expect(after.remainingWholeUnits, 17);
   });
 
   test('minutos parciales, anulación reintentada y restauración', () {
@@ -169,5 +170,44 @@ void main() {
       ],
     );
     expect(summary.thresholdReached, isTrue);
+  });
+
+  test('distingue futuro, clase abierta y publicación pendiente', () {
+    final meetings = List.generate(5, occurrence);
+    final result = SemesterAttendanceCalculator.calculate(
+      courseId: 'course',
+      mode: AttendanceMode.meeting,
+      occurrences: meetings,
+      eligibleOccurrenceIds: meetings.map((e) => e.id).toSet(),
+      now: DateTime.utc(2026, 11, 16, 12),
+      statuses: {
+        'session-0': AttendanceSessionStatus.inProgress,
+        'session-1': AttendanceSessionStatus.finalized,
+        'session-2': AttendanceSessionStatus.restoring,
+        'session-3': AttendanceSessionStatus.finalized,
+      },
+      records: [
+        record(
+          2,
+          AttendanceMode.meeting,
+          AttendanceSessionResult.absent,
+          absence: 1,
+        ),
+        record(
+          3,
+          AttendanceMode.meeting,
+          AttendanceSessionResult.absent,
+          absence: 1,
+        ),
+      ],
+    );
+    expect(result.scheduledUnits, 4);
+    expect(result.performedUnits, 2);
+    expect(result.recordedUnits, 1);
+    expect(result.countedAbsenceUnits, 1);
+    expect(
+      (result.openUnits, result.publicationPendingUnits, result.futureUnits),
+      (1, 1, 1),
+    );
   });
 }

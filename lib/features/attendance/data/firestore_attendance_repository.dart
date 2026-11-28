@@ -11,6 +11,9 @@ import '../../enrollments/domain/enrollment_status_change.dart';
 import '../../enrollments/domain/pending_enrollment.dart';
 import '../../enrollments/domain/pending_enrollment_page.dart';
 import '../../schedule/domain/academic_date.dart';
+import '../../schedule/domain/planned_meeting_generator.dart';
+import '../application/attendance_occurrence_resolver.dart';
+import '../domain/semester_attendance.dart';
 import '../application/attendance_record_calculator.dart';
 import '../application/attendance_roster_resolver.dart';
 import '../application/attendance_segment_factory.dart';
@@ -30,6 +33,8 @@ import '../domain/attendance_session_event.dart';
 import 'attendance_firestore_codec.dart';
 import 'attendance_operation_trace.dart';
 
+part 'semester_firestore.dart';
+
 /// Firestore adapter for manual attendance.
 ///
 /// UIDs always come from Firebase Auth. Roster membership is built from the
@@ -43,6 +48,22 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
     required this._enrollments,
   }) : _auth = auth ?? FirebaseAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance;
+
+  @override
+  Stream<AttendanceSession> watchOpenSession({
+    required String courseId,
+    required String occurrenceId,
+  }) => _watchSemesterSession(courseId, occurrenceId);
+
+  @override
+  Future<SemesterAttendance?> loadMySemester(
+    Course course,
+    List<AttendanceRecord> records,
+  ) => _readStudentSemester(course, records);
+
+  @override
+  Future<SemesterAttendance?> loadCourseSemester(Course course) =>
+      _readTeacherSemester(course);
 
   static const int _pageSize = 100;
   static const int _writeChunkSize = 10;
@@ -170,6 +191,7 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
             AttendanceFirestoreCodec.newConfig(mode: mode, uid: actor.uid),
           );
         }
+        transaction.set(_semesterMode(course.id), {'mode': mode.value});
         return AttendanceConfig(
           mode: mode,
           sessionCount: current?.sessionCount ?? 0,
@@ -742,8 +764,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
 
   Future<_RosterBuildInput> _loadRosterInputs(
     String courseId,
-    String uid,
-  ) async {
+    String uid, {
+    bool forSemester = false,
+  }) async {
     final snapshot = await _enrollments.loadCourseRosterSnapshot(
       courseId: courseId,
     );
@@ -779,6 +802,7 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
 
     final enrollmentEvents = <String, List<EnrollmentStatusEvent>>{};
     await _readInParallel(enrollmentRows, (row) async {
+      if (forSemester && row.lastStatusEventId == null) return;
       enrollmentEvents[row.studentUid] = await _allEnrollmentEvents(
         courseId: courseId,
         studentUid: row.studentUid,
@@ -797,19 +821,29 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
         );
       }
     }
-    await _readInParallel(pendingRows, (row) async {
-      pendingEvents[row.email] = await _allPendingEvents(
-        courseId: courseId,
-        email: row.email,
-        uid: uid,
-      );
-    });
+    if (!forSemester) {
+      await _readInParallel(pendingRows, (row) async {
+        pendingEvents[row.email] = await _allPendingEvents(
+          courseId: courseId,
+          email: row.email,
+          uid: uid,
+        );
+      });
+    }
 
-    await _readInParallel(enrollmentRows, (enrollment) async {
-      final linked = await _enrollments.getCoursePendingEnrollment(
-        courseId: courseId,
-        email: enrollment.email,
-      );
+    final courseLinks = forSemester
+        ? await _semesterLinked(courseId, uid)
+        : null;
+    final historicalRows = forSemester
+        ? enrollmentRows.where((row) => courseLinks!.containsKey(row.email))
+        : enrollmentRows;
+    await _readInParallel(historicalRows, (enrollment) async {
+      final linked = forSemester
+          ? courseLinks![enrollment.email]
+          : await _enrollments.getCoursePendingEnrollment(
+              courseId: courseId,
+              email: enrollment.email,
+            );
       _requireSameUser(uid);
       if (linked == null || linked.status != 'linked') return;
       if (linked.courseId != courseId ||
@@ -861,22 +895,24 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
         message: 'La nómina cambió mientras se preparaba la sesión.',
       );
     }
-    await _readInParallel(enrollmentRows, (enrollment) async {
-      final latestLinked = await _enrollments.getCoursePendingEnrollment(
-        courseId: courseId,
-        email: enrollment.email,
-      );
-      _requireSameUser(uid);
-      if (!_sameLinkedAuthorization(
-        linkedByUid[enrollment.studentUid],
-        latestLinked?.status == 'linked' ? latestLinked : null,
-      )) {
-        throw const AttendanceFailure(
-          AttendanceFailureKind.staleSession,
-          message: 'La vinculación cambió mientras se preparaba la sesión.',
+    if (!forSemester) {
+      await _readInParallel(enrollmentRows, (enrollment) async {
+        final latestLinked = await _enrollments.getCoursePendingEnrollment(
+          courseId: courseId,
+          email: enrollment.email,
         );
-      }
-    });
+        _requireSameUser(uid);
+        if (!_sameLinkedAuthorization(
+          linkedByUid[enrollment.studentUid],
+          latestLinked?.status == 'linked' ? latestLinked : null,
+        )) {
+          throw const AttendanceFailure(
+            AttendanceFailureKind.staleSession,
+            message: 'La vinculación cambió mientras se preparaba la sesión.',
+          );
+        }
+      });
+    }
 
     return _RosterBuildInput(
       snapshot: snapshot,
@@ -1790,6 +1826,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
           throw const AttendanceFailure(AttendanceFailureKind.invalidData);
         }
         if (!_hasReachedStart(current, DateTime.now().toUtc())) return current;
+        transaction.set(_semesterSessions(courseId).doc(occurrenceId), {
+          'status': AttendanceSessionStatus.inProgress.value,
+        });
         transaction.update(sessionRef, {
           'status': AttendanceSessionStatus.inProgress.value,
           ..._versionUpdate(actor.uid, current.version),
@@ -2405,6 +2444,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
               current.unmarkedCount != 0) {
             throw const AttendanceFailure(AttendanceFailureKind.staleSession);
           }
+          transaction.set(_semesterSessions(courseId).doc(occurrenceId), {
+            'status': AttendanceSessionStatus.closing.value,
+          });
           transaction.update(sessionRef, {
             'status': AttendanceSessionStatus.closing.value,
             ..._versionUpdate(actor.uid, current.version),
@@ -2547,6 +2589,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
               current.rosterCount != records.length) {
             throw const AttendanceFailure(AttendanceFailureKind.staleSession);
           }
+          transaction.set(_semesterSessions(courseId).doc(occurrenceId), {
+            'status': AttendanceSessionStatus.finalized.value,
+          });
           transaction.update(sessionRef, {
             'status': AttendanceSessionStatus.finalized.value,
             'finalizedAt': FieldValue.serverTimestamp(),
@@ -2750,6 +2795,10 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
       }
       if (updatedCount == 0) {
         if (beginClosing && current.unmarkedCount == 0) {
+          transaction.set(
+            _semesterSessions(session.courseId).doc(session.occurrenceId),
+            {'status': AttendanceSessionStatus.closing.value},
+          );
           transaction.update(sessionRef, {
             'status': AttendanceSessionStatus.closing.value,
             ..._versionUpdate(uid, current.version),
@@ -3195,6 +3244,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
         final nextStatus = directVoid
             ? AttendanceSessionStatus.voided
             : AttendanceSessionStatus.voiding;
+        transaction.set(_semesterSessions(courseId).doc(occurrenceId), {
+          'status': nextStatus.value,
+        });
         transaction.update(sessionRef, {
           'status': nextStatus.value,
           'reason': normalizedReason,
@@ -3368,6 +3420,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
             current.reason != normalizedReason) {
           throw const AttendanceFailure(AttendanceFailureKind.staleSession);
         }
+        transaction.set(_semesterSessions(courseId).doc(occurrenceId), {
+          'status': AttendanceSessionStatus.voided.value,
+        });
         transaction.update(sessionRef, {
           'status': AttendanceSessionStatus.voided.value,
           'voidedAt': FieldValue.serverTimestamp(),
@@ -4418,6 +4473,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
               uid: actor.uid,
             ),
           );
+          tx.set(_semesterSessions(courseId).doc(occurrenceId), {
+            'status': 'restoring',
+          });
           tx.update(ref, {
             'status': 'restoring',
             'lastMutationKind': 'restore',
@@ -4519,6 +4577,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
             current.lastEventId != session.lastEventId) {
           throw const AttendanceFailure(AttendanceFailureKind.staleSession);
         }
+        tx.set(_semesterSessions(courseId).doc(occurrenceId), {
+          'status': 'finalized',
+        });
         tx.update(ref, {
           'status': 'finalized',
           ..._versionUpdate(actor.uid, current.version),

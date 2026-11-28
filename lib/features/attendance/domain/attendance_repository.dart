@@ -9,6 +9,7 @@ import 'attendance_segment.dart';
 import 'attendance_session.dart';
 import 'attendance_session_event.dart';
 import 'attendance_justification_request.dart';
+import 'semester_attendance.dart';
 
 /// Persistence boundary for course attendance. Implementations must derive
 /// authenticated identities from Firebase Auth and enforce the published
@@ -20,6 +21,18 @@ typedef AttendanceSessionView = ({
 });
 
 abstract class AttendanceRepository {
+  Stream<AttendanceSession> watchOpenSession({
+    required String courseId,
+    required String occurrenceId,
+  }) => const Stream.empty();
+
+  Future<SemesterAttendance?> loadMySemester(
+    Course course,
+    List<AttendanceRecord> records,
+  ) async => null;
+
+  Future<SemesterAttendance?> loadCourseSemester(Course course) async => null;
+
   Future<AttendanceSessionView> loadSessionView({
     required String courseId,
     required String occurrenceId,
