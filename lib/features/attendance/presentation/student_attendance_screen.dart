@@ -6,11 +6,14 @@ import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../application/attendance_course_summary_calculator.dart';
 import '../domain/attendance_mode.dart';
+import '../domain/attendance_failure.dart';
 import '../domain/attendance_record.dart';
 import '../domain/attendance_repository.dart';
 import '../domain/attendance_session.dart';
 import 'attendance_presentation_components.dart';
 import 'attendance_request_button.dart';
+import 'semester_summary_card.dart';
+import '../application/semester_attendance_calculator.dart';
 
 class StudentAttendanceScreen extends StatefulWidget {
   const StudentAttendanceScreen({
@@ -32,6 +35,10 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   Object? _error;
   bool _loading = true;
   int _epoch = 0;
+  SemesterAttendanceSummary? _semester;
+  AttendanceMode? _semesterMode;
+  bool _semesterPending = false;
+  int _visibleCount = 25;
 
   @override
   void initState() {
@@ -44,6 +51,9 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.course.id != widget.course.id ||
         oldWidget.repository != widget.repository) {
+      _records.clear();
+      _semester = null;
+      _visibleCount = 25;
       _load();
     }
   }
@@ -53,9 +63,10 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
     setState(() {
       _loading = true;
       _error = null;
-      _records.clear();
+      _semesterPending = false;
     });
     try {
+      final loaded = <AttendanceRecord>[];
       AttendanceRecordCursor? cursor;
       do {
         final page = await widget.repository.listMyAttendanceRecords(
@@ -63,13 +74,44 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           cursor: cursor,
         );
         if (!mounted || epoch != _epoch) return;
-        _records.addAll(page.items);
+        loaded.addAll(page.items);
         cursor = page.nextCursor;
       } while (cursor != null);
+      setState(() {
+        _records
+          ..clear()
+          ..addAll(loaded);
+      });
+      try {
+        final semester = await widget.repository.loadMySemester(
+          widget.course,
+          loaded,
+        );
+        if (!mounted || epoch != _epoch) return;
+        final student = semester?.students.singleOrNull;
+        final summary = student == null ? null : semester!.calculate(student);
+        setState(() {
+          _semester = summary;
+          _semesterMode = semester?.mode;
+          _semesterPending = summary == null;
+        });
+      } catch (_) {
+        if (!mounted || epoch != _epoch) return;
+        setState(() {
+          _semester = null;
+          _semesterPending = true;
+        });
+      }
     } catch (error) {
       if (mounted && epoch == _epoch) {
         setState(() {
-          _records.clear();
+          if (error is AttendanceFailure &&
+              (error.kind == AttendanceFailureKind.permissionDenied ||
+                  error.kind == AttendanceFailureKind.unauthenticated ||
+                  error.kind == AttendanceFailureKind.notFound)) {
+            _records.clear();
+            _semester = null;
+          }
           _error = error;
         });
       }
@@ -106,11 +148,16 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
           const SizedBox(height: 18),
           if (_loading && _records.isEmpty)
             const CourseLoading(message: 'Cargando tus registros…'),
+          if (_loading && _records.isNotEmpty) const LinearProgressIndicator(),
           if (_error != null) ...[
             AttendanceErrorCard(error: _error!, onRetry: _load),
             const SizedBox(height: 14),
           ],
-          if (_error == null)
+          if (_semester != null && _semesterMode != null) ...[
+            SemesterSummaryCard(summary: _semester!, mode: _semesterMode!),
+            const SizedBox(height: 14),
+          ],
+          if (_records.isNotEmpty || (!_loading && _error == null))
             CoursePanel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,6 +249,18 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
             icon: Icons.calculate_outlined,
           ),
           const SizedBox(height: 16),
+          if (_semesterPending) ...[
+            CourseStateCard(
+              title: 'Resumen pendiente de verificar',
+              message: 'La matrícula, el calendario o la publicación requieren confirmación. Puedes consultar tu historial publicado.',
+              icon: Icons.fact_check_outlined,
+              action: TextButton(
+                onPressed: _loading ? null : _load,
+                child: const Text('Reintentar resumen'),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           const CourseSectionHeading(title: 'Historial de asistencia'),
           const SizedBox(height: 10),
           if (!_loading && _error == null && _records.isEmpty)
@@ -210,8 +269,8 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
               message: 'Cuando el docente finalice una sesión, aparecerá aquí. Un borrador o una clase prevista no se cuentan como falta.',
               icon: Icons.event_note_outlined,
             ),
-          if (_error == null)
-            for (final record in _records)
+          if (_records.isNotEmpty)
+            for (final record in _records.take(_visibleCount))
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _StudentRecordTile(
@@ -221,6 +280,11 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                 ),
               ),
           const SizedBox(height: 12),
+          if (_records.length > _visibleCount)
+            CourseSecondaryButton(
+              label: 'Ver más registros',
+              onPressed: () => setState(() => _visibleCount += 25),
+            ),
           const Text(
             'La fórmula es una convención operativa del curso para mostrar el seguimiento. No asigna una nota ni reemplaza la revisión académica institucional.',
             style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.5),

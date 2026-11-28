@@ -2187,6 +2187,11 @@ class _Reference implements DocumentReference<Map<String, dynamic>> {
   @override
   String get id => path.split('/').last;
   @override
+  Stream<DocumentSnapshot<Map<String, dynamic>>> snapshots({
+    bool includeMetadataChanges = false,
+    ListenSource source = ListenSource.defaultSource,
+  }) => const Stream.empty();
+  @override
   CollectionReference<Map<String, dynamic>> collection(String path) =>
       _Collection(store, '${this.path}/$path');
   @override

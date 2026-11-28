@@ -18,6 +18,7 @@ import '../../schedule/domain/academic_date.dart';
 import '../../schedule/domain/planned_meeting.dart';
 import '../../schedule/domain/planned_meeting_generator.dart';
 import '../../attendance/presentation/teacher_attendance_screens.dart';
+import '../../attendance/presentation/teacher_semester_screen.dart';
 import '../domain/course.dart';
 import 'course_presentation_components.dart';
 
@@ -34,6 +35,23 @@ class CourseDetailScreen extends StatelessWidget {
     );
     return CoursePage(
       title: 'Detalle del curso',
+      actions: [
+        IconButton(
+          tooltip: 'Estadísticas del curso',
+          icon: const Icon(Icons.bar_chart_outlined),
+          onPressed: () {
+            final repository = AttendanceRepositoryScope.read(context);
+            Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => TeacherSemesterScreen(
+                  course: course,
+                  repository: repository,
+                ),
+              ),
+            );
+          },
+        ),
+      ],
       leading: IconButton(
         tooltip: 'Volver',
         onPressed: () => Navigator.of(context).maybePop(),

@@ -20,6 +20,12 @@ La elegibilidad reutiliza el resolver de fechas de C8. Solo se leen eventos cuan
 
 Verificación del bloque. Cuatro casos del calculador pasaron, junto con la prueba dirigida de reglas con propietario, docente ajeno, estudiante y cuenta dual. El `--dry-run` confirmó compilación. Se preservan el recorrido y las escrituras originales de C8 para las marcas y justificaciones.
 
+## Bloque 2 — paneles conectados
+
+Estudiante entra por **Materias → materia → Consultar asistencia**. El resumen semestral aparece primero, con desglose textual y gráfico, y el historial conserva sus solicitudes y estados. Los resultados se leen por páginas y el detalle muestra 25 por vez. Docente entra por **Cursos → curso → Gestionar asistencia**, elige su sesión y toca **Presentes**, **Ausentes** o **Sin marcar** para filtrar por nombre y tramo. El panel usa la respuesta de cada escritura local y una suscripción al documento de la sesión abierta. Un cambio externo de una sola marca consulta solo la fila afectada. Al salir, se cancela la suscripción. Los recorridos C8 siguen disponibles, incluida la publicación pendiente y la restauración.
+
+El botón de gráfico en el detalle docente abre **Estadísticas del curso**. El progreso completo se distingue del rango elegido para el detalle. Los encuentros con sesión abren el panel original. Los filtros operan sobre una carga autorizada y completa, sin consultas por cada fila visible. Pasaron 70 pruebas dirigidas de asistencia y 26 pruebas de recorridos y casos de C10. En Windows, con repositorio en memoria y 80 estudiantes, 100 encuentros y 2.400 resultados, se midieron 246 ms al abrir y 121 ms al volver a abrir Estadísticas. La marca y actualización del conteo tardaron 105 ms sin volver a cargar la nómina. Son mediciones locales sin latencia de red.
+
 ## Pendientes y siguiente acción al iniciar C10
 
 1. Completar y probar el cálculo de futuros, sesiones pendientes, anulación en curso y elegibilidad a fecha efectiva, con el mismo conjunto de datos para todos los consumidores.

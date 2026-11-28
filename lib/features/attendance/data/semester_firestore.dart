@@ -16,13 +16,15 @@ extension _SemesterFirestore on FirestoreAttendanceRepository {
     String courseId,
     String occurrenceId,
   ) async* {
-    final actor = await _requireTeacher();
-    await _requireOwnedCourse(courseId, actor.uid);
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      throw const AttendanceFailure(AttendanceFailureKind.unauthenticated);
+    }
     yield* _session(courseId, occurrenceId)
         .snapshots()
         .where((doc) => !doc.metadata.isFromCache && doc.exists)
         .map((doc) {
-          _requireSameUser(actor.uid);
+          _requireSameUser(uid);
           return AttendanceFirestoreCodec.sessionFromMap(
             doc.data()!,
             expectedCourseId: courseId,

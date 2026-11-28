@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -57,6 +59,11 @@ class _TeacherAttendanceSessionScreenState
   bool _correctionOpen = false;
   bool _publicationPending = false;
   int _epoch = 0;
+  AttendanceMark? _markFilter;
+  StreamSubscription<AttendanceSession>? _liveSubscription;
+  AttendanceSession? _pendingLive;
+  bool _applyingLive = false;
+  bool _liveError = false;
 
   AttendanceSession get _current => _session ?? widget.session;
 
@@ -73,6 +80,8 @@ class _TeacherAttendanceSessionScreenState
     if (oldWidget.course.id != widget.course.id ||
         oldWidget.session.occurrenceId != widget.session.occurrenceId ||
         oldWidget.repository != widget.repository) {
+      _stopLive();
+      _markFilter = null;
       _session = widget.session;
       _selectedSegmentId = null;
       _load();
@@ -81,8 +90,84 @@ class _TeacherAttendanceSessionScreenState
 
   @override
   void dispose() {
+    _stopLive();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _stopLive() {
+    unawaited(_liveSubscription?.cancel());
+    _liveSubscription = null;
+    _pendingLive = null;
+    _liveError = false;
+  }
+
+  void _syncLive(AttendanceSession session) {
+    if (session.status != AttendanceSessionStatus.inProgress) {
+      _stopLive();
+      return;
+    }
+    _liveSubscription ??= widget.repository
+        .watchOpenSession(
+          courseId: session.courseId,
+          occurrenceId: session.occurrenceId,
+        )
+        .listen(
+          (latest) {
+            if (!mounted || latest.version <= _current.version) return;
+            _pendingLive = latest;
+            unawaited(_applyLive());
+          },
+          onError: (Object _) {
+            if (!mounted) return;
+            setState(() => _liveError = true);
+          },
+          cancelOnError: true,
+        );
+  }
+
+  Future<void> _applyLive() async {
+    final latest = _pendingLive;
+    if (!mounted ||
+        _processing ||
+        _loading ||
+        _applyingLive ||
+        latest == null) {
+      return;
+    }
+    _pendingLive = null;
+    if (latest.version <= _current.version) return;
+    _applyingLive = true;
+    final epoch = _epoch;
+    try {
+      final rowId = latest.lastMutationRosterEntryId;
+      if (latest.status != AttendanceSessionStatus.inProgress ||
+          latest.version != _current.version + 1 ||
+          rowId == null) {
+        await _load();
+        return;
+      }
+      final entry = await widget.repository.getRosterEntry(
+        session: latest,
+        rosterEntryId: rowId,
+      );
+      if (!mounted || epoch != _epoch || latest.version <= _current.version) {
+        return;
+      }
+      if (entry == null) {
+        await _load();
+      } else {
+        setState(() {
+          _session = latest;
+          _replaceEntry(entry);
+        });
+      }
+    } catch (_) {
+      if (mounted && epoch == _epoch) setState(() => _liveError = true);
+    } finally {
+      _applyingLive = false;
+      if (mounted) unawaited(_applyLive());
+    }
   }
 
   Future<void> _load({AttendanceFinalizeResult? knownPublication}) async {
@@ -136,6 +221,9 @@ class _TeacherAttendanceSessionScreenState
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && epoch == _epoch) opening.milestone('lista utilizable');
       });
+      if (_liveError) _stopLive();
+      _syncLive(session);
+      unawaited(_applyLive());
       trace.finish();
       _loadExtras(session, epoch, opening, checkPublication: checkPublication);
     } catch (error) {
@@ -339,7 +427,10 @@ class _TeacherAttendanceSessionScreenState
       await _loadAfterFailure();
       if (mounted) setState(() => _error = error);
     } finally {
-      if (mounted) setState(() => _processing = false);
+      if (mounted) {
+        setState(() => _processing = false);
+        unawaited(_applyLive());
+      }
     }
   }
 
@@ -744,11 +835,16 @@ class _TeacherAttendanceSessionScreenState
     final finalized = session.status == AttendanceSessionStatus.finalized;
     final voided = session.status == AttendanceSessionStatus.voided;
     final ready = !_loading && _error == null;
+    final canFilter =
+        session.mode == AttendanceMode.meeting || _selectedSegmentId != null;
     final visibleRoster = _roster
         .where(
           (entry) =>
-              entry.displayName.toLowerCase().contains(_studentQuery) ||
-              entry.rosterEntryId.toLowerCase().contains(_studentQuery),
+              (!canFilter ||
+                  _markFilter == null ||
+                  _markFor(entry).mark == _markFilter) &&
+              (entry.displayName.toLowerCase().contains(_studentQuery) ||
+                  entry.rosterEntryId.toLowerCase().contains(_studentQuery)),
         )
         .toList();
     final canMark =
@@ -923,42 +1019,31 @@ class _TeacherAttendanceSessionScreenState
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 12,
-                    children: [
-                      for (final item in [
-                        (
-                          AttendanceMark.present,
-                          'Presentes',
-                          AppColors.primary,
-                        ),
-                        (AttendanceMark.absent, 'Ausentes', AppColors.danger),
-                        (
-                          AttendanceMark.unmarked,
-                          'Pendientes',
-                          AppColors.muted,
-                        ),
-                      ])
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${_roster.where((e) => _markFor(e).mark == item.$1).length}',
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                color: item.$3,
-                              ),
+                  if (canFilter)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final (mark, label) in const [
+                          (AttendanceMark.present, 'Presentes'),
+                          (AttendanceMark.absent, 'Ausentes'),
+                          (AttendanceMark.unmarked, 'Sin marcar'),
+                        ])
+                          FilterChip(
+                            selected: _markFilter == mark,
+                            label: Text(
+                              '$label ${_roster.where((row) => _markFor(row).mark == mark).length}',
                             ),
-                            Text(
-                              item.$2,
-                              style: const TextStyle(color: AppColors.muted),
+                            onSelected: (selected) => setState(
+                              () => _markFilter = selected ? mark : null,
                             ),
-                          ],
-                        ),
-                    ],
-                  ),
+                          ),
+                      ],
+                    ),
+                  if (_liveError)
+                    const Text(
+                      'La actualizaci?n en vivo se interrumpi?. Actualiza la lista para reconectar.',
+                    ),
                   if (session.unmarkedConfirmed)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

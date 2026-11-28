@@ -30,6 +30,44 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('C10 filtra por marca y actualiza el conteo al guardar', (
+    tester,
+  ) async {
+    final repo = _HoursRepository();
+    await _pump(tester, repo);
+    await tester.scrollUntilVisible(
+      find.text('Presentes 1'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Presentes 1'));
+    await tester.pumpAndSettle();
+    await _tapHour(tester, 'seg-1');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<AttendanceMark>),
+        matching: find.text('Ausente'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final watch = Stopwatch()..start();
+    await tester.tap(find.text('Guardar cambios'));
+    await tester.pumpAndSettle();
+    final elapsed = watch.elapsedMilliseconds;
+    await tester.scrollUntilVisible(
+      find.text('Ausentes 1'),
+      -120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Presentes 0'), findsOneWidget);
+    expect(repo.rosterReads, 1);
+    expect(repo.markCalls.single, contains('seg-1|absent'));
+    // ignore: avoid_print
+    print(
+      'C10 panel local: marca y conteo=${elapsed}ms, sin recarga de nomina',
+    );
+  });
+
   testWidgets('course opens pending justifications and updates its indicator', (
     tester,
   ) async {
