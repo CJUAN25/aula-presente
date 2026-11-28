@@ -2,15 +2,15 @@
 
 ## Punto de partida
 
-Rama `feature/conjunto-10-estadisticas-informes`, creada desde C9 `b7463c7`. El commit `4af9a67` conserva los cambios locales C9 1.0.4+5 que existían al comenzar. El propietario confirmó el conjunto 8 en el TECNO. C10 sigue en desarrollo.
+Rama `feature/conjunto-10-estadisticas-informes`, creada desde C9 `b7463c7`. El commit `4af9a67` conserva los cambios locales C9 1.0.4+5 que existían al comenzar. El propietario confirmó el conjunto 8 en el TECNO. C10 1.0.5+6 está listo para validación física después de publicar su archivo de reglas.
 
 ## Bloque 1 — cálculo semestral
 
 Se añadió un calculador de dominio separado del resumen operativo existente. Recibe un conjunto de ocurrencias resueltas, las identidades elegibles obtenidas de una reconstrucción completa de matrícula y los resultados publicados de una identidad. Suma encuentros o minutos del horario efectivo, excluye cancelaciones y resultados anulados, recupera la unidad al volver a publicar un resultado restaurado y usa las unidades de falta, revisión y justificación del cálculo de C8. Rechaza fechas, duraciones, identidades de curso o duplicados contradictorios en vez de completar datos supuestos. El umbral operativo actual es 20 %, comparado con aritmética entera antes de redondear. La métrica de margen indica las unidades completas hasta llegar al umbral.
 
-Pasaron tres pruebas dirigidas: 100 encuentros con dos faltas y cancelación, dos duraciones en minutos con justificación parcial y anulación/restauración, y total cero con límite exacto. El calculador todavía requiere pruebas de identidad histórica, reprogramación y decisiones rechazadas, así como distinguir futuro de publicación pendiente.
+En el primer avance pasaron tres pruebas dirigidas: 100 encuentros con dos faltas y cancelación, dos duraciones en minutos con justificación parcial y anulación/restauración, y total cero con límite exacto.
 
-La elegibilidad debe proceder del historial completo C5–C7 y del resolver C8. Para un historial incompleto o ambiguo se debe indicar que no es posible calcularlo, sin inventar fecha de ingreso o reincorporación. El estudiante puede leer su proyección de calendario, pero actualmente `getConfig`, la lista de sesiones y los eventos de matrícula exigen docente. Esto impide determinar con los accesos existentes la modalidad antes del primer resultado, el estado de publicación de cada sesión o la elegibilidad histórica completa del estudiante. Será necesario diseñar y probar una proyección o permisos mínimos antes de integrar cifras confiables.
+Antes de C10 el estudiante podía leer su proyección de calendario y sus resultados publicados. La configuración, la sesión privada y los eventos de matrícula quedaban reservados al docente. Con esos accesos faltaban la modalidad previa al primer resultado, el estado de publicación y la elegibilidad según el historial C5–C7.
 
 ## Bloque 1 — acceso y estados de C10
 
@@ -26,10 +26,40 @@ Estudiante entra por **Materias → materia → Consultar asistencia**. El resum
 
 El botón de gráfico en el detalle docente abre **Estadísticas del curso**. El progreso completo se distingue del rango elegido para el detalle. Los encuentros con sesión abren el panel original. Los filtros operan sobre una carga autorizada y completa, sin consultas por cada fila visible. Pasaron 70 pruebas dirigidas de asistencia y 26 pruebas de recorridos y casos de C10. En Windows, con repositorio en memoria y 80 estudiantes, 100 encuentros y 2.400 resultados, se midieron 246 ms al abrir y 121 ms al volver a abrir Estadísticas. La marca y actualización del conteo tardaron 105 ms sin volver a cargar la nómina. Son mediciones locales sin latencia de red.
 
-## Pendientes y siguiente acción al iniciar C10
+## Bloque 3 — informe y verificación integrada
 
-1. Completar y probar el cálculo de futuros, sesiones pendientes, anulación en curso y elegibilidad a fecha efectiva, con el mismo conjunto de datos para todos los consumidores.
-2. Diseñar el acceso mínimo de estudiante y docente a los datos derivados, conservando el aislamiento. Probar reglas en el emulador y la compilación remota si cambian.
-3. Conectar resumen del estudiante y paneles docentes, implementar el informe descargable, medir con datos sintéticos y ejecutar la verificación integrada y la APK.
+**Estadísticas del curso → Exportar informe** genera un XLSX con el curso, el período, la modalidad, el rango y las mismas cifras por estudiante que se cargaron en la vista. Android ofrece seleccionar el destino y luego abrir el archivo desde la notificación de guardado. Si hay resultados pendientes de publicación o la carga falla, el informe espera y la vista permite reintentar. Un historial ambiguo se identifica por estudiante con su estado. Una prueba reabrió el XLSX y comprobó el rango y los valores numéricos exportados.
 
-Las reglas de producción y la APK del TECNO todavía corresponden a C8/C9. C10 no está listo para validación física.
+| Comprobación | Resultado |
+| --- | --- |
+| `flutter analyze` | Sin incidencias. |
+| Suite Flutter | 397 pruebas aprobadas, incluidos los 5 casos del calculador. |
+| Firestore Emulator | 114 pruebas aprobadas, incluida la transición atómica de la restauración privada y su proyección. |
+| Firebase CLI `--dry-run` | Compiló `firestore.rules` del conjunto 10. |
+| APK de depuración | `build/artifacts/aula-presente-c10-1.0.5+6-debug.apk`, 167.987.834 bytes. Paquete `com.juanceron.aulapresente`, `versionName=1.0.5`, `versionCode=6`. |
+| SHA-256 de la APK | `0fdee1b7c3004c3215052b45770b7ac4bf6bfc6c7283f7fc51d546c10d294fda` |
+
+Las pruebas locales cubrieron texto ampliado y anchos reducidos, filtros por tramo, cifras semestrales e integridad del informe. Queda por comprobar en el TECNO la fluidez con red real, la lectura de los gráficos y el guardado y apertura del XLSX en Android. Este trabajo se ejecutó sin un dispositivo ni un AVD conectado.
+
+## Activación y prueba en el TECNO
+
+La consulta de solo lectura en `aula-presente-movil-juan-2026`, base `(default)`, encontró el ruleset activo `469e863d-09ba-46ab-b165-be5203186f1c` de C8, con SHA-256 LF `e6fefa492bcc18e6da6415030d11adaae5eb522ab3349d5244de6f07c92de325`. Para C10, `firestore.rules` tiene SHA-256 LF `f2576373f8295c1cca6b40f18f1ef09d8314dd71df456f5a13f6758b055369e8`. C10 necesita publicar ese archivo. Usa los índices existentes y el plan Spark.
+
+1. El propietario ejecuta en PowerShell desde la raíz del proyecto y espera el resultado `Coinciden` antes de probar los flujos de Firebase.
+
+   ```powershell
+   npx.cmd --yes firebase-tools@15.36.0 deploy --only "firestore:rules" --project aula-presente-movil-juan-2026
+   npm.cmd exec --yes --package=firebase-tools@15.36.0 -- node tools/verificar_reglas_activas.cjs
+   ```
+
+2. Con el TECNO conectado por USB y la depuración autorizada, instala la APK de C10.
+
+   ```powershell
+   adb install -r "build\artifacts\aula-presente-c10-1.0.5+6-debug.apk"
+   ```
+
+3. **Docente.** Elige **Cursos → curso → Estadísticas del curso** desde el botón de gráfico. Abrir la vista prepara las proyecciones de un curso anterior a C10. Si después cambia una matrícula, pulsa actualizar en Estadísticas para recalcular su elegibilidad. En **Gestionar asistencia**, abre una clase por horas, elige el segundo tramo y marca un estudiante. Debe cambiar el conteo del segundo tramo y conservarse la marca del primero. Prueba los filtros y finaliza. El panel debe conservar las acciones de corrección y justificación e informar si queda una publicación en curso.
+4. **Estudiante.** Abre **Materias → materia → Consultar asistencia**. Comprueba que el resultado propio aparezca después de publicar y que el total incluya las clases futuras aplicables. El docente cancela una clase futura. Al actualizar el resumen, baja el total y se mantienen las faltas acumuladas. Solicita justificar una ausencia de un tramo. Mientras esté pendiente, la falta cuenta. Tras la aprobación docente, baja solo la falta de ese tramo, se mantiene el total y ya no se puede reenviar esa solicitud.
+5. **Docente.** Vuelve a **Estadísticas del curso**, selecciona un rango, abre el detalle de un estudiante y pulsa **Exportar informe**. Guarda y abre el XLSX en Android. Confirma curso, período, fechas y cifras del rango comparándolos con la pantalla. Registra si hubo demoras al abrir, al cambiar el filtro o al guardar una marca.
+
+La rama C10 sigue local. La comprobación de referencias en `origin` no encontró la rama en GitHub. La publicación de reglas y la instalación en el TECNO quedan a cargo del propietario. Registra el cierre definitivo de C10 después de esa validación.

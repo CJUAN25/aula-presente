@@ -5770,23 +5770,26 @@ test("C8 requests: a corrected absence rejects approval and can be closed withou
 
 test("C8 restore: interrupted finalized void restores marks units and publishedAt once",async()=>{
  const f=await c8RequestFixture();const {owner,other,student,parent,row,record,projection}=f;
+ const safeState=doc(owner,"courses","course","semester_sessions",parent.id);
  const marks=(await getDoc(row)).data(), originalDate=(await getDoc(record)).data().publishedAt;
  // Void a previously finalized session, preserving the private roster.
  const voidEvent=doc(parent,"events","void-before-restore");
- await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.set(voidEvent,{kind:"void",oldValue:{status:"finalized"},newValue:{status:"voided"},reason:"",changedAt:serverTimestamp(),changedBy:"owner"});tx.update(parent,{status:"voiding",reason:"",lastMutationKind:"void",lastMutationRosterEntryId:null,lastEventId:voidEvent.id,version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
+ await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.set(voidEvent,{kind:"void",oldValue:{status:"finalized"},newValue:{status:"voided"},reason:"",changedAt:serverTimestamp(),changedBy:"owner"});tx.set(safeState,{status:"voiding"});tx.update(parent,{status:"voiding",reason:"",lastMutationKind:"void",lastMutationRosterEntryId:null,lastEventId:voidEvent.id,version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
  const voided={...(await getDoc(record)).data(),visibility:"published",result:"voided",unitCount:0,absentUnits:0,inReviewUnits:0,justifiedUnits:0,publishedAt:originalDate,updatedAt:serverTimestamp()};delete voided.segments;
  await assertSucceeds(setDoc(record,voided));
- await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.update(parent,{status:"voided",voidedAt:serverTimestamp(),version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
+ await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.set(safeState,{status:"voided"});tx.update(parent,{status:"voided",voidedAt:serverTimestamp(),version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
  const event=doc(parent,"events","restore-1");
  await assertPermissionDenied(updateDoc(doc(student,parent.path),{status:"restoring"}));
  await assertPermissionDenied(updateDoc(doc(other,parent.path),{status:"restoring"}));
- await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.set(event,{kind:"restore",oldValue:{status:"voided"},newValue:{status:"finalized"},reason:"",changedAt:serverTimestamp(),changedBy:"owner"});tx.update(parent,{status:"restoring",lastMutationKind:"restore",lastMutationRosterEntryId:null,lastEventId:event.id,version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
+ await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.set(event,{kind:"restore",oldValue:{status:"voided"},newValue:{status:"finalized"},reason:"",changedAt:serverTimestamp(),changedBy:"owner"});tx.set(safeState,{status:"restoring"});tx.update(parent,{status:"restoring",lastMutationKind:"restore",lastMutationRosterEntryId:null,lastEventId:event.id,version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
+ assert.equal((await assertSucceeds(getDoc(doc(student,safeState.path)))).data().status,"restoring");
  // Interruption here: repeat the projection write and finish using the persisted event.
  await assertPermissionDenied(setDoc(doc(student,record.path),{...projection,updatedAt:serverTimestamp()}));
  await assertPermissionDenied(setDoc(record,{...projection,rosterEntryId:"foreign",updatedAt:serverTimestamp()}));
  await assertSucceeds(setDoc(record,{...projection,publishedAt:originalDate,updatedAt:serverTimestamp()}));
  await assertSucceeds(setDoc(record,{...projection,publishedAt:originalDate,updatedAt:serverTimestamp()}));
- await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.update(parent,{status:"finalized",version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
+ await assertSucceeds(runTransaction(owner,async tx=>{const s=await tx.get(parent);tx.set(safeState,{status:"finalized"});tx.update(parent,{status:"finalized",version:s.data().version+1,updatedAt:serverTimestamp(),updatedBy:"owner"});}));
+ assert.equal((await assertSucceeds(getDoc(doc(student,safeState.path)))).data().status,"finalized");
  const actual=(await getDoc(doc(student,record.path))).data();
  assert.equal(actual.unitCount,120);assert.equal(actual.absentUnits,60);assert.deepEqual(actual.publishedAt,originalDate);
  assert.deepEqual((await getDoc(row)).data(),marks);

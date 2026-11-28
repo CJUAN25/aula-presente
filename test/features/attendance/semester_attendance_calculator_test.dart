@@ -1,9 +1,12 @@
 import 'package:aula_presente/features/attendance/application/semester_attendance_calculator.dart';
+import 'package:aula_presente/features/attendance/application/attendance_occurrence_resolver.dart';
+import 'package:aula_presente/features/attendance/domain/attendance_calendar_change.dart';
 import 'package:aula_presente/features/attendance/domain/attendance_mode.dart';
 import 'package:aula_presente/features/attendance/domain/attendance_occurrence.dart';
 import 'package:aula_presente/features/attendance/domain/attendance_record.dart';
 import 'package:aula_presente/features/attendance/domain/attendance_session.dart';
 import 'package:aula_presente/features/schedule/domain/academic_date.dart';
+import 'package:aula_presente/features/schedule/domain/planned_meeting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final date = AcademicDate(year: 2026, month: 11, day: 16);
@@ -53,6 +56,49 @@ AttendanceRecord record(
 );
 
 void main() {
+  test('reprogramar conserva una ocurrencia y usa los minutos efectivos', () {
+    final shiftedDate = date.addDays(1);
+    const id = 'course|block|original';
+    final occurrences = AttendanceOccurrenceResolver.resolve(
+      courseId: 'course',
+      plannedMeetings: [
+        PlannedMeeting(
+          id: id,
+          courseId: 'course',
+          blockId: 'block',
+          date: date,
+          weekday: date.weekday,
+          startTime: '10:00',
+          endTime: '12:00',
+          room: null,
+        ),
+      ],
+      changes: [
+        AttendanceCalendarChange(
+          occurrenceId: id,
+          kind: AttendanceCalendarChangeKind.rescheduled,
+          originalDate: date,
+          effectiveDate: shiftedDate,
+          startMinute: 800,
+          endMinute: 875,
+          reason: '',
+          version: 1,
+        ),
+      ],
+    );
+    expect(occurrences.single.id, id);
+    expect(occurrences.single.effectiveDate, shiftedDate);
+    final result = SemesterAttendanceCalculator.calculate(
+      courseId: 'course',
+      mode: AttendanceMode.minutes,
+      occurrences: occurrences,
+      eligibleOccurrenceIds: {id},
+      records: [],
+    );
+    expect(result.scheduledUnits, 75);
+    expect(result.countedAbsenceUnits, 0);
+  });
+
   test('100 clases, dos faltas y cancelación futura', () {
     final meetings = List.generate(100, occurrence);
     final results = [

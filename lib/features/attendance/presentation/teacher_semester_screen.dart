@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../../schedule/domain/academic_date.dart';
 import '../application/semester_report.dart';
+import '../data/semester_workbook.dart';
 import '../domain/attendance_repository.dart';
 import '../domain/attendance_session.dart';
 import '../domain/semester_attendance.dart';
@@ -35,6 +38,9 @@ class _TeacherSemesterScreenState extends State<TeacherSemesterScreen> {
   late AcademicDate _through = widget.course.schedule.endDate;
   int _studentLimit = 20;
   int _meetingLimit = 20;
+  bool _exporting = false;
+  static const _reportChannel = MethodChannel('aula_presente/semester_report');
+
   @override
   void initState() {
     super.initState();
@@ -117,6 +123,65 @@ class _TeacherSemesterScreenState extends State<TeacherSemesterScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text(attendanceErrorMessage(error))));
       }
+    }
+  }
+
+  Future<void> _export(SemesterReport report) async {
+    if (_exporting ||
+        _loading ||
+        _error != null ||
+        report.data.publicationIncomplete) {
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      final bytes = await Future(() => encodeSemesterWorkbook(report));
+      if (!mounted) return;
+      final uri = await FilePicker.saveFile(
+        fileName:
+            'Asistencia_${report.from.isoDate}_${report.through.isoDate}.xlsx',
+        mimeType: semesterWorkbookMime,
+        bytes: bytes,
+        dialogTitle: 'Guardar informe de asistencia',
+      );
+      if (!mounted || uri == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Informe guardado'),
+          action: SnackBarAction(
+            label: 'Abrir',
+            onPressed: () async {
+              try {
+                await _reportChannel.invokeMethod<void>('open', {
+                  'uri': uri.toString(),
+                });
+              } catch (_) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Busca el informe en la carpeta que elegiste al guardarlo.',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos guardar el informe. Intenta exportarlo de nuevo.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -219,6 +284,18 @@ class _TeacherSemesterScreenState extends State<TeacherSemesterScreen> {
         onPressed: _loading ? null : _pickRange,
       ),
       Text('Rango del detalle: ${_from.isoDate} a ${_through.isoDate}'),
+      const SizedBox(height: 10),
+      CoursePrimaryButton(
+        label: _exporting ? 'Preparando informe…' : 'Exportar informe',
+        onPressed:
+            _exporting ||
+                _loading ||
+                _error != null ||
+                data.publicationIncomplete
+            ? null
+            : () => _export(report),
+        icon: Icons.download_outlined,
+      ),
       const SizedBox(height: 16),
       const Text(
         'Asistencia por encuentro',
