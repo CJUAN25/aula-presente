@@ -9,12 +9,15 @@ import '../../courses/presentation/course_presentation_components.dart';
 import '../domain/attendance_failure.dart';
 import '../domain/attendance_justification_request.dart';
 import '../data/attendance_operation_trace.dart';
+import '../data/android_attendance_proximity.dart';
+import '../domain/attendance_check_in.dart';
 import '../domain/attendance_mode.dart';
 import '../domain/attendance_repository.dart';
 import '../domain/attendance_segment.dart';
 import '../domain/attendance_session.dart';
 import '../domain/attendance_session_event.dart';
 import 'attendance_presentation_components.dart';
+import 'attendance_check_in_screens.dart';
 
 class TeacherAttendanceSessionScreen extends StatefulWidget {
   const TeacherAttendanceSessionScreen({
@@ -106,6 +109,16 @@ class _TeacherAttendanceSessionScreenState
     if (session.status != AttendanceSessionStatus.inProgress) {
       _stopLive();
       return;
+    }
+    final checkIn = widget.repository.checkIn;
+    if (_liveSubscription == null && checkIn != null) {
+      unawaited(
+        checkIn.recover(widget.course.id, session.occurrenceId).catchError((
+          Object _,
+        ) {
+          if (mounted) setState(() => _liveError = true);
+        }),
+      );
     }
     _liveSubscription ??= widget.repository
         .watchOpenSession(
@@ -1082,6 +1095,26 @@ class _TeacherAttendanceSessionScreenState
                     const SizedBox(height: 8),
                   ],
                   const SizedBox(height: 12),
+                  if (active &&
+                      supportsAttendanceQr &&
+                      widget.repository.checkIn != null)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.qr_code_2),
+                      label: const Text('Abrir registro con QR'),
+                      onPressed: _processing || !canMark
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => TeacherCheckInScreen(
+                                  course: widget.course,
+                                  occurrence: session.occurrenceId,
+                                  scope:
+                                      _selectedSegmentId ?? meetingCheckInScope,
+                                  repository: widget.repository.checkIn!,
+                                ),
+                              ),
+                            ),
+                    ),
                   if (active)
                     Wrap(
                       spacing: 8,

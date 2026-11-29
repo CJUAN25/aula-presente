@@ -9,6 +9,8 @@ import '../../course_entry/presentation/student_course_entry_screens.dart';
 import '../../courses/domain/course.dart';
 import '../../courses/presentation/course_detail_screen.dart';
 import '../../attendance/presentation/student_attendance_screen.dart';
+import '../../attendance/data/android_attendance_proximity.dart';
+import '../../attendance/presentation/attendance_check_in_screens.dart';
 import '../../courses/presentation/course_presentation_components.dart';
 import '../../schedule/domain/planned_meeting.dart';
 import '../../schedule/domain/planned_meeting_generator.dart';
@@ -702,6 +704,23 @@ class _StudentEnrolledCourseScreenState
                     ),
             ),
             const SizedBox(height: 10),
+            if (supportsAttendanceQr &&
+                AttendanceRepositoryScope.maybeRead(context)?.checkIn != null)
+              CoursePrimaryButton(
+                label: 'Registrar asistencia',
+                icon: Icons.qr_code_scanner,
+                onPressed: _loading
+                    ? null
+                    : () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => StudentCheckInScreen(
+                            course: course,
+                            repository: AttendanceRepositoryScope.read(context)
+                                .checkIn!,
+                          ),
+                        ),
+                      ),
+              ),
             CourseSecondaryButton(
               label: 'Consultar asistencia',
               icon: Icons.fact_check_outlined,

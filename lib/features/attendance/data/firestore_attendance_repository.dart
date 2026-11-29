@@ -19,6 +19,7 @@ import '../application/attendance_roster_resolver.dart';
 import '../application/attendance_segment_factory.dart';
 import '../application/attendance_validator.dart';
 import '../domain/attendance_calendar_change.dart';
+import '../domain/attendance_check_in.dart';
 import '../domain/attendance_justification_request.dart';
 import '../domain/attendance_config.dart';
 import '../domain/attendance_failure.dart';
@@ -34,6 +35,7 @@ import 'attendance_firestore_codec.dart';
 import 'attendance_operation_trace.dart';
 
 part 'semester_firestore.dart';
+part 'attendance_check_in_firestore.dart';
 
 /// Firestore adapter for manual attendance.
 ///
@@ -74,6 +76,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
   final EnrollmentRepository _enrollments;
   final AttendanceTiming? onTiming;
   final _requestIdentityReads = <(String, String), Future<String>>{};
+
+  @override
+  late final AttendanceCheckIn checkIn = _FirestoreCheckIn(this);
 
   // Only independent reads share a window. Pages and validation barriers
   // remain ordered, and a failed read prevents the roster from becoming ready.
@@ -2114,6 +2119,7 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
     required String occurrenceId,
     required String rosterEntryId,
     required AttendanceMark mark,
+    DocumentReference<Map<String, dynamic>>? checkInReceipt,
   }) async {
     try {
       _validateId(courseId);
@@ -2125,6 +2131,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
       return await _firestore.runTransaction((transaction) async {
         final sessionSnapshot = await transaction.get(sessionRef);
         final rowSnapshot = await transaction.get(rowRef);
+        final receipt = checkInReceipt == null
+            ? null
+            : await transaction.get(checkInReceipt);
         _requireSameUser(actor.uid);
         final current = _parseSessionSnapshot(
           sessionSnapshot,
@@ -2138,6 +2147,18 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
           rosterEntryId,
         );
         final oldMark = oldEntry.meetingMark!;
+        if (_resolveCheckIn(
+          transaction,
+          checkInReceipt,
+          receipt?.data()?['state'],
+          oldMark.mark,
+        )) {
+          return AttendanceRosterMutationResult(
+            session: current,
+            entry: oldEntry,
+            alreadyApplied: true,
+          );
+        }
         final nextMark = AttendanceRosterMark(
           mark: mark,
           absentUnits: mark == AttendanceMark.absent ? 1 : 0,
@@ -2224,6 +2245,7 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
     required String segmentId,
     required AttendanceMark mark,
     int? absentUnits,
+    DocumentReference<Map<String, dynamic>>? checkInReceipt,
   }) async {
     try {
       _validateId(courseId);
@@ -2238,6 +2260,9 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
         final sessionSnapshot = await transaction.get(sessionRef);
         final rowSnapshot = await transaction.get(rowRef);
         final segmentSnapshot = await transaction.get(segmentRef);
+        final receipt = checkInReceipt == null
+            ? null
+            : await transaction.get(checkInReceipt);
         _requireSameUser(actor.uid);
         final current = _parseSessionSnapshot(
           sessionSnapshot,
@@ -2264,6 +2289,18 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
         final oldMark = oldEntry.segmentMarks[segmentId];
         if (oldMark == null) {
           throw const AttendanceFailure(AttendanceFailureKind.invalidData);
+        }
+        if (_resolveCheckIn(
+          transaction,
+          checkInReceipt,
+          receipt?.data()?['state'],
+          oldMark.mark,
+        )) {
+          return AttendanceRosterMutationResult(
+            session: current,
+            entry: oldEntry,
+            alreadyApplied: true,
+          );
         }
         final units = switch (mark) {
           AttendanceMark.absent => absentUnits ?? segment.durationMinutes,
@@ -2389,6 +2426,12 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
       }
       if (session.rosterState != AttendanceRosterState.ready) {
         throw const AttendanceFailure(AttendanceFailureKind.incompleteRoster);
+      }
+
+      if (session.status == AttendanceSessionStatus.inProgress &&
+          await (checkIn as _FirestoreCheckIn).sealAndReconcile(session)) {
+        session = await _getOwnedSession(courseId, occurrenceId, actor.uid);
+        knownSession = session;
       }
 
       trace.start('leer nómina y tramos');
@@ -3184,6 +3227,14 @@ class FirestoreAttendanceRepository extends AttendanceRepository {
       final actor = await _requireTeacher();
       final sessionRef = _session(courseId, occurrenceId);
       final eventRef = _events(courseId, occurrenceId).doc(operationId);
+      final pendingSession = await _getOwnedSession(
+        courseId,
+        occurrenceId,
+        actor.uid,
+      );
+      if (pendingSession.status == AttendanceSessionStatus.inProgress) {
+        await (checkIn as _FirestoreCheckIn).sealAndReconcile(pendingSession);
+      }
       final started = await _firestore.runTransaction((transaction) async {
         final sessionSnapshot = await transaction.get(sessionRef);
         final eventSnapshot = await transaction.get(eventRef);

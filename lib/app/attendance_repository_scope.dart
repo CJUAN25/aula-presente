@@ -11,13 +11,16 @@ class AttendanceRepositoryScope extends InheritedWidget {
 
   final AttendanceRepository repository;
 
+  static AttendanceRepository? maybeRead(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<AttendanceRepositoryScope>()
+      ?.repository;
+
   static AttendanceRepository read(BuildContext context) {
-    final scope = context
-        .dependOnInheritedWidgetOfExactType<AttendanceRepositoryScope>();
-    if (scope == null) {
+    final repository = maybeRead(context);
+    if (repository == null) {
       throw StateError('AttendanceRepositoryScope is missing.');
     }
-    return scope.repository;
+    return repository;
   }
 
   @override

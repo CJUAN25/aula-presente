@@ -1,6 +1,7 @@
 import '../../courses/domain/course.dart';
 import '../../schedule/domain/academic_date.dart';
 import 'attendance_calendar_change.dart';
+import 'attendance_check_in.dart';
 import 'attendance_config.dart';
 import 'attendance_mode.dart';
 import 'attendance_occurrence.dart';
@@ -21,6 +22,7 @@ typedef AttendanceSessionView = ({
 });
 
 abstract class AttendanceRepository {
+  AttendanceCheckIn? get checkIn => null;
   Stream<AttendanceSession> watchOpenSession({
     required String courseId,
     required String occurrenceId,
