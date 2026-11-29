@@ -29,6 +29,54 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('C11 reanuda el sello y publica solo la marca del tramo recibido', () async {
+    final f = _hourFixture(rescheduled: true, initialAbsence: [0, 60]);
+    final (first, second) = (f.segments.first.id, f.segments.last.id);
+    final parent =
+        'courses/${f.course.id}/attendance_sessions/${f.session.occurrenceId}';
+    final roster = '$parent/roster/roster-1';
+    final gate = '$parent/qr_gate/current';
+    final firstReceipt = '$parent/qr_scopes/$first/receipts/student-1';
+    final secondReceipt = '$parent/qr_scopes/$second/receipts/student-1';
+    f.store.documents[parent]!.addAll({
+      'status': 'inProgress',
+      'markedCount': 0,
+      'unmarkedCount': 1,
+    });
+    f.store.documents[parent]!.remove('finalizedAt');
+    (f.store.documents[roster]!['segments'] as Map)[first]['mark'] = 'unmarked';
+    f.store.documents.remove(f.recordPath);
+    f.store.documents['courses/${f.course.id}/enrollments/student-1'] = {
+      'rosterEntryId': 'roster-1',
+    };
+    f.store.documents[gate] = {'id': 'closed-window', 'state': 'sealing'};
+    f.store.documents[firstReceipt] = {'state': 'pending'};
+    f.store.documents[secondReceipt] = {'state': 'pending'};
+
+    final result = await _repository(f.store).finalizeSession(
+      courseId: f.course.id,
+      occurrenceId: f.session.occurrenceId,
+      confirmUnmarked: false,
+    );
+
+    expect(result.session?.status, AttendanceSessionStatus.finalized);
+    expect(f.store.documents[gate]!['state'], 'drained');
+    expect(f.store.documents[firstReceipt]!['state'], 'applied');
+    expect(f.store.documents[secondReceipt]!['state'], 'manual');
+    final record = f.store.documents[f.recordPath]!;
+    expect(record['visibility'], 'published');
+    expect(record['unitCount'], 120);
+    expect(record['absentUnits'], 60);
+    expect(
+      f.store.transactionGroups.any(
+        (group) =>
+            group.any((write) => write.path == firstReceipt) &&
+            group.any((write) => write.path == roster),
+      ),
+      isTrue,
+    );
+  });
+
   for (final kind in ['normal', 'reprogramada', 'restaurada']) {
     testWidgets('real screen and repository persist both corrections: $kind', (
       tester,
@@ -758,6 +806,7 @@ void main() {
         expect(extrasDone, isTrue);
         expect(find.text('Comprobando publicación'), findsNothing);
         expect(store.transactionWrites, isEmpty);
+        await tester.pump(store.ioDelay);
       });
     }
   }
