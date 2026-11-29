@@ -2,7 +2,15 @@
 
 ## Punto de partida
 
-Rama `feature/conjunto-10-estadisticas-informes`, creada desde C9 `b7463c7`. El commit `4af9a67` conserva los cambios locales C9 1.0.4+5 que existían al comenzar. El propietario confirmó el conjunto 8 y los seis pasos funcionales de C10 en el TECNO. La mejora de presentación del informe queda pendiente de comprobar en ese dispositivo.
+Rama `feature/conjunto-10-estadisticas-informes`, creada desde C9 `b7463c7`. El commit `4af9a67` conserva los cambios locales C9 1.0.4+5 que existían al comenzar. El propietario confirmó el conjunto 8 y los seis pasos funcionales de C10 en el TECNO. C10 queda cerrado con la evidencia descrita a continuación.
+
+## Cierre de C10
+
+El propietario confirmó en el TECNO los seis recorridos funcionales de C10 con las reglas de C10 activas. También informó que las reglas y los índices de C10 están publicados. En la revisión final del informe mejorado ejecutó la aplicación con `flutter run` y confirmó que la estructura nueva del Excel se entiende mejor. En la validación anterior del XLSX confirmó que los datos eran correctos. Para el informe con la nueva presentación no comunicó una comparación explícita de sus cifras con la pantalla.
+
+La mejora revisada está en `3c0967eee5e45a5a123be7bcd9a78589a7b5e407`. Como evidencia independiente se compiló la APK de depuración **1.0.6+7** en `build/artifacts/aula-presente-c10-1.0.6+7-debug.apk`, con SHA-256 `9852fdd1e2f208d0f097d4175ae8ea90ed1af7c91cb6e61b7891fa72b76d4838`. La revisión indicada por el propietario se hizo con `flutter run`; no se atribuye esa ejecución al archivo APK compilado.
+
+Las comprobaciones automatizadas previas incluyeron 397 pruebas Flutter y 114 pruebas de Firestore Emulator para C10. Tras la mejora del Excel pasaron cuatro pruebas dirigidas al informe, `flutter analyze` y `git diff --check`. La prueba reabrió el XLSX y comparó los datos de ensayo con los del informe de dominio. La siguiente etapa es C11, a iniciar desde el commit de cierre de esta rama.
 
 ## Validación física y mejora del Excel
 
@@ -10,7 +18,7 @@ El propietario confirmó que completó los seis pasos de C10 en el TECNO, inclui
 
 El botón real de exportación conserva el alcance del curso completo y el rango seleccionado. El XLSX incorpora una hoja **Resumen** con metadatos, progreso del semestre completo y sumas del rango para estudiantes verificables. **Detalle** conserva una fila por estudiante con los indicadores del rango y la unidad en cada encabezado. Los historiales ambiguos conservan su estado y quedan fuera de las sumas verificadas. Los valores por horas son números enteros en minutos, incluso por encima de 24 horas. Se aplicaron colores, tipografía, ajuste de texto, filas alternas, filtros y encabezado inmovilizado.
 
-Una muestra sintética anterior a la incorporación de las sumas del rango se abrió en Microsoft Excel y se inspeccionó visualmente mediante PDF. Las pruebas reabren el archivo final para comprobar cifras, fechas, tipos numéricos, modalidades por clases y por horas, un nombre largo con tildes y el formato principal. Queda pendiente que el propietario instale la nueva APK, exporte el mismo curso y rango que ya probó y compruebe la lectura visual y la coincidencia de los valores con la pantalla.
+Una muestra sintética anterior a la incorporación de las sumas del rango se abrió en Microsoft Excel y se inspeccionó visualmente mediante PDF. Las pruebas reabren el archivo final para comprobar cifras, fechas, tipos numéricos, modalidades por clases y por horas, un nombre largo con tildes y el formato principal. La revisión posterior del propietario con `flutter run` confirmó que la estructura nueva se entiende mejor, como se registra en el cierre.
 
 La prueba dirigida `flutter test test/features/attendance/semester_report_test.dart` pasó con cuatro casos, `flutter analyze` no encontró incidencias y `git diff --check` pasó. Se compiló la APK de depuración `build/artifacts/aula-presente-c10-1.0.6+7-debug.apk`, versión `1.0.6+7`, SHA-256 `9852fdd1e2f208d0f097d4175ae8ea90ed1af7c91cb6e61b7891fa72b76d4838`.
 
@@ -49,7 +57,7 @@ El botón de gráfico en el detalle docente abre **Estadísticas del curso**. El
 | APK de depuración | `build/artifacts/aula-presente-c10-1.0.5+6-debug.apk`, 167.987.834 bytes. Paquete `com.juanceron.aulapresente`, `versionName=1.0.5`, `versionCode=6`. |
 | SHA-256 de la APK | `0fdee1b7c3004c3215052b45770b7ac4bf6bfc6c7283f7fc51d546c10d294fda` |
 
-Las pruebas locales cubrieron texto ampliado y anchos reducidos, filtros por tramo, cifras semestrales e integridad del informe. Queda por comprobar en el TECNO la fluidez con red real, la lectura de los gráficos y el guardado y apertura del XLSX en Android. Este trabajo se ejecutó sin un dispositivo ni un AVD conectado.
+Las pruebas locales de esta etapa cubrieron texto ampliado y anchos reducidos, filtros por tramo, cifras semestrales e integridad del informe. Esta etapa se ejecutó sin un dispositivo ni un AVD conectado. La validación posterior en el TECNO fue realizada por el propietario y consta en el cierre.
 
 ## Activación y prueba inicial en el TECNO
 
