@@ -31,7 +31,11 @@ final course = Course(
   ),
 );
 
-SemesterAttendance sample({int count = 1, int completed = 3}) {
+SemesterAttendance sample({
+  int count = 1,
+  int completed = 3,
+  AttendanceMode mode = AttendanceMode.meeting,
+}) {
   final meetings = [
     for (var i = 0; i < 100; i++)
       AttendanceOccurrence(
@@ -47,7 +51,7 @@ SemesterAttendance sample({int count = 1, int completed = 3}) {
   final dates = meetings.map((item) => item.effectiveDate).toSet();
   return SemesterAttendance(
     courseId: course.id,
-    mode: AttendanceMode.meeting,
+    mode: mode,
     occurrences: meetings,
     statuses: {
       for (var i = 0; i < completed; i++)
@@ -56,7 +60,7 @@ SemesterAttendance sample({int count = 1, int completed = 3}) {
     students: [
       for (var student = 0; student < count; student++)
         SemesterStudent(
-          name: 'Alumno $student',
+          name: 'María José Hernández Estudiante de Apellido Largo $student',
           dates: dates,
           records: [
             for (var row = 0; row < completed; row++)
@@ -65,13 +69,15 @@ SemesterAttendance sample({int count = 1, int completed = 3}) {
                 sessionId: 'class-$row',
                 rosterEntryId: 'student-$student',
                 visibility: AttendanceRecordVisibility.published,
-                mode: AttendanceMode.meeting,
+                mode: mode,
                 scheduledDate: first.addDays(row),
                 effectiveDate: first.addDays(row),
                 startMinute: 600,
                 endMinute: 660,
-                unitCount: 1,
-                absentUnits: row == 0 ? 0 : 1,
+                unitCount: mode == AttendanceMode.meeting ? 1 : 60,
+                absentUnits: row == 0
+                    ? 0
+                    : (mode == AttendanceMode.meeting ? 1 : 60),
                 inReviewUnits: 0,
                 justifiedUnits: 0,
                 result: row == 0
@@ -128,11 +134,26 @@ void main() {
         through: first.addDays(1),
       );
       final result = report.rows.single.summary!;
-      final sheet = Excel.decodeBytes(
-        encodeSemesterWorkbook(report),
-      )['Informe'];
-      expect(sheet.rows[5][1]!.value.toString(), first.addDays(1).isoDate);
-      final cells = sheet.rows[10];
+      final workbook = Excel.decodeBytes(encodeSemesterWorkbook(report));
+      final overview = workbook['Resumen'];
+      final sheet = workbook['Detalle'];
+      expect(
+        overview.rows[7][1]!.value.toString(),
+        contains(first.addDays(1).isoDate),
+      );
+      expect(overview.rows[13][1]!.value, isA<IntCellValue>());
+      expect((overview.rows[13][1]!.value as IntCellValue).value, 100);
+      expect((overview.rows[20][1]!.value as IntCellValue).value, 1);
+      expect((overview.rows[21][1]!.value as IntCellValue).value, 0);
+      expect(sheet.autoFilter, 'A1:I2');
+      expect(sheet.frozenRows, 1);
+      expect(sheet.rows[0][0]!.cellStyle!.isBold, isTrue);
+      expect(sheet.rows[0][0]!.cellStyle!.fontFamily, 'Calibri');
+      expect(sheet.rows[1][0]!.cellStyle!.wrap, TextWrapping.WrapText);
+      expect(sheet.rows[1][0]!.value.toString(), contains('María José'));
+      expect(overview.rows[4][1]!.value.toString(), '01');
+      expect(overview.rows[4][1]!.value, isA<TextCellValue>());
+      final cells = sheet.rows[1];
       int number(int index) => (cells[index]!.value as IntCellValue).value;
       expect(
         [number(2), number(3), number(5), number(6)],
@@ -147,6 +168,28 @@ void main() {
       expect(data.calculate(data.students.single)!.remainingWholeUnits, 18);
     },
   );
+
+  test('XLSX por horas conserva los minutos como números y el rango', () {
+    final data = sample(mode: AttendanceMode.minutes);
+    final report = SemesterReport(
+      course: course,
+      data: data,
+      from: first,
+      through: first.addDays(1),
+    );
+    final book = Excel.decodeBytes(encodeSemesterWorkbook(report));
+    final overview = book['Resumen'];
+    final detail = book['Detalle'];
+    expect(
+      overview.rows[7][1]!.value.toString(),
+      '${first.isoDate} a ${first.addDays(1).isoDate}',
+    );
+    expect((overview.rows[13][1]!.value as IntCellValue).value, 6000);
+    expect(detail.rows[0][2]!.value.toString(), contains('minutos'));
+    expect((detail.rows[1][2]!.value as IntCellValue).value, 120);
+    expect((detail.rows[1][5]!.value as IntCellValue).value, 60);
+    expect(report.rows.single.summary!.countedAbsenceUnits, 60);
+  });
 
   testWidgets(
     'muestra el resumen real del estudiante en un viewport estrecho',

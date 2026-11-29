@@ -2,7 +2,17 @@
 
 ## Punto de partida
 
-Rama `feature/conjunto-10-estadisticas-informes`, creada desde C9 `b7463c7`. El commit `4af9a67` conserva los cambios locales C9 1.0.4+5 que existían al comenzar. El propietario confirmó el conjunto 8 en el TECNO. C10 1.0.5+6 está listo para validación física después de publicar su archivo de reglas.
+Rama `feature/conjunto-10-estadisticas-informes`, creada desde C9 `b7463c7`. El commit `4af9a67` conserva los cambios locales C9 1.0.4+5 que existían al comenzar. El propietario confirmó el conjunto 8 y los seis pasos funcionales de C10 en el TECNO. La mejora de presentación del informe queda pendiente de comprobar en ese dispositivo.
+
+## Validación física y mejora del Excel
+
+El propietario confirmó que completó los seis pasos de C10 en el TECNO, incluida la exportación y apertura del XLSX, y que los datos eran correctos. También indicó que las reglas y los índices de C10 ya están publicados. Es evidencia aportada por el propietario.
+
+El botón real de exportación conserva el alcance del curso completo y el rango seleccionado. El XLSX incorpora una hoja **Resumen** con metadatos, progreso del semestre completo y sumas del rango para estudiantes verificables. **Detalle** conserva una fila por estudiante con los indicadores del rango y la unidad en cada encabezado. Los historiales ambiguos conservan su estado y quedan fuera de las sumas verificadas. Los valores por horas son números enteros en minutos, incluso por encima de 24 horas. Se aplicaron colores, tipografía, ajuste de texto, filas alternas, filtros y encabezado inmovilizado.
+
+Una muestra sintética anterior a la incorporación de las sumas del rango se abrió en Microsoft Excel y se inspeccionó visualmente mediante PDF. Las pruebas reabren el archivo final para comprobar cifras, fechas, tipos numéricos, modalidades por clases y por horas, un nombre largo con tildes y el formato principal. Queda pendiente que el propietario instale la nueva APK, exporte el mismo curso y rango que ya probó y compruebe la lectura visual y la coincidencia de los valores con la pantalla.
+
+La prueba dirigida `flutter test test/features/attendance/semester_report_test.dart` pasó con cuatro casos, `flutter analyze` no encontró incidencias y `git diff --check` pasó. Se compiló la APK de depuración `build/artifacts/aula-presente-c10-1.0.6+7-debug.apk`, versión `1.0.6+7`, SHA-256 `9852fdd1e2f208d0f097d4175ae8ea90ed1af7c91cb6e61b7891fa72b76d4838`.
 
 ## Bloque 1 — cálculo semestral
 
@@ -41,7 +51,7 @@ El botón de gráfico en el detalle docente abre **Estadísticas del curso**. El
 
 Las pruebas locales cubrieron texto ampliado y anchos reducidos, filtros por tramo, cifras semestrales e integridad del informe. Queda por comprobar en el TECNO la fluidez con red real, la lectura de los gráficos y el guardado y apertura del XLSX en Android. Este trabajo se ejecutó sin un dispositivo ni un AVD conectado.
 
-## Activación y prueba en el TECNO
+## Activación y prueba inicial en el TECNO
 
 La consulta de solo lectura en `aula-presente-movil-juan-2026`, base `(default)`, encontró el ruleset activo `469e863d-09ba-46ab-b165-be5203186f1c` de C8, con SHA-256 LF `e6fefa492bcc18e6da6415030d11adaae5eb522ab3349d5244de6f07c92de325`. Para C10, `firestore.rules` tiene SHA-256 LF `f2576373f8295c1cca6b40f18f1ef09d8314dd71df456f5a13f6758b055369e8`. C10 necesita publicar ese archivo. Usa los índices existentes y el plan Spark.
 
@@ -62,4 +72,4 @@ La consulta de solo lectura en `aula-presente-movil-juan-2026`, base `(default)`
 4. **Estudiante.** Abre **Materias → materia → Consultar asistencia**. Comprueba que el resultado propio aparezca después de publicar y que el total incluya las clases futuras aplicables. El docente cancela una clase futura. Al actualizar el resumen, baja el total y se mantienen las faltas acumuladas. Solicita justificar una ausencia de un tramo. Mientras esté pendiente, la falta cuenta. Tras la aprobación docente, baja solo la falta de ese tramo, se mantiene el total y ya no se puede reenviar esa solicitud.
 5. **Docente.** Vuelve a **Estadísticas del curso**, selecciona un rango, abre el detalle de un estudiante y pulsa **Exportar informe**. Guarda y abre el XLSX en Android. Confirma curso, período, fechas y cifras del rango comparándolos con la pantalla. Registra si hubo demoras al abrir, al cambiar el filtro o al guardar una marca.
 
-La rama C10 sigue local. La comprobación de referencias en `origin` no encontró la rama en GitHub. La publicación de reglas y la instalación en el TECNO quedan a cargo del propietario. Registra el cierre definitivo de C10 después de esa validación.
+La comprobación inicial de referencias en `origin` no encontró la rama en GitHub. Después de esta entrega inicial el propietario informó que publicó la configuración de C10 y validó los seis pasos en el TECNO.
