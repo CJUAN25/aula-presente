@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5855,4 +5856,134 @@ test("C10 shares only course state and one's current eligibility", async () => {
   await testEnvironment.withSecurityRulesDisabled((context) =>
     updateDoc(doc(context.firestore(), ...path, "enrollments", "c10-dual"), {lastStatusEventId: "new"}));
   await assertFails(getDoc(eligibility(dual)));
+});
+
+test("C11 valida dos señales, recibos propios, treinta alumnos y sello", async () => {
+  const course = "c11-room";
+  const occurrence = "effective|class";
+  const scope = "hour|07:00-08:00";
+  const ownerUid = "c11-owner";
+  const ownerEmail = "c11-owner@example.test";
+  const path = ["courses", course, "attendance_sessions", occurrence];
+  const bounds = {startMinute: 0, endMinute: 1440};
+  const secondScope = "hour|08:00-09:00";
+  const windowId = "a".repeat(32);
+  const uuid = "12345678-1234-4123-8123-123456789abc";
+  const secrets = Array.from({length: 8}, (_, slot) => slot.toString(16).padStart(32, "0"));
+  const email = i => `c11-student-${i}@example.test`;
+  const uid = i => `c11-student-${i}`;
+  const gate = db => doc(db, ...path, "qr_gate", "current");
+  const scopeDoc = db => doc(db, ...path, "qr_scopes", scope);
+  const receipt = (db, i, selectedScope = scope) => doc(db, ...path, "qr_scopes", selectedScope, "receipts", uid(i));
+  const proof = (i, id = windowId, slot = 0, signal = uuid) => createHash("sha256")
+    .update(`AP11/1|${uid(i)}|${id}|${secrets[slot]}|${signal}`, "utf8").digest("hex");
+  const payload = i => ({windowId, slot: 0, proof: proof(i), state: "pending", receivedAt: serverTimestamp(), ...bounds});
+  await seedProfile(ownerUid, ownerEmail, ["teacher"]);
+  await seedCourse(ownerUid, course);
+  await seedAttendanceSession(course, ownerUid, occurrence, {
+    effectiveDate: attendanceDate(), scheduledDate: attendanceDate(-1), occurrenceKind: "rescheduled",
+    mode: "minutes", segmentIds: [scope, secondScope], ...bounds,
+    rosterState: "ready", status: "inProgress", rosterCount: 30, markedCount: 30, unmarkedCount: 0,
+  });
+  await testEnvironment.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const batch = writeBatch(db);
+    batch.set(doc(db, ...path, "segments", scope), {segmentId: scope, ...bounds});
+    for (let i = 0; i <= 30; i++) {
+      batch.set(doc(db, "users", uid(i)), profile(email(i), i === 0 ? ["student", "teacher"] : ["student"]));
+      batch.set(doc(db, "courses", course, "enrollments", uid(i)), {
+        ...enrollmentData(uid(i), ownerUid, email(i)), effectiveStartDate: attendanceDate(i === 30 ? 1 : -1),
+        rosterEntryId: email(i),
+      });
+      batch.set(doc(db, ...path, "roster", email(i)), attendanceRosterEntry(email(i), {studentUid: uid(i)}));
+    }
+    await batch.commit();
+  });
+  const owner = userContext(ownerUid, ownerEmail, true);
+  const student = i => userContext(uid(i), email(i), true);
+  const first = student(0);
+  const window = {id: windowId, scope, uuid, secrets, openedAt: serverTimestamp(), state: "open"};
+  const open = (db, next = window) => {
+    const batch = writeBatch(db);
+    batch.set(scopeDoc(db), bounds);
+    batch.set(gate(db), next);
+    return batch.commit();
+  };
+  const closeAttendance = () => {
+    const batch = writeBatch(owner);
+    batch.set(doc(owner, "courses", course, "semester_sessions", occurrence), {status: "closing"});
+    batch.update(doc(owner, ...path), {status: "closing", version: 2, updatedAt: serverTimestamp(), updatedBy: ownerUid});
+    return batch.commit();
+  };
+  assert.equal(proof(0), "22b0d8460502134621a4ff4c73bbf28fe9b29a878dbc6b2ffaabc345c3ff6a7c");
+  await assertPermissionDenied(open(first));
+  await assertSucceeds(open(owner));
+  assert.equal((await assertSucceeds(getDoc(receipt(first, 0)))).exists(), false);
+  await Promise.all([
+    assertSucceeds(getDoc(scopeDoc(first))),
+    assertPermissionDenied(getDoc(gate(first))),
+    assertPermissionDenied(getDoc(doc(first, ...path, "roster", email(0)))),
+    assertPermissionDenied(getDoc(receipt(first, 1))),
+    assertPermissionDenied(getDocs(collection(first, ...path, "qr_scopes", scope, "receipts"))),
+    assertPermissionDenied(setDoc(receipt(first, 0), {...payload(0), proof: proof(0, windowId, 0, uuid.replace(/c$/, "d"))})),
+    assertPermissionDenied(setDoc(receipt(first, 0), {...payload(0), slot: 2, proof: proof(0, windowId, 2)})),
+    assertPermissionDenied(setDoc(receipt(first, 0, secondScope), payload(0))),
+    assertPermissionDenied(setDoc(receipt(first, 1), payload(1))),
+    assertPermissionDenied(setDoc(receipt(student(30), 30), payload(30))),
+    assertPermissionDenied(closeAttendance()),
+  ]);
+  const started = performance.now();
+  await Promise.all(Array.from({length: 30}, (_, i) => assertSucceeds(setDoc(receipt(student(i), i), payload(i)))));
+  console.info(`C11 emulador: 30 comprobantes simultáneos en ${Math.round(performance.now() - started)} ms`);
+  await assertPermissionDenied(setDoc(receipt(first, 0), payload(0)));
+  await assertPermissionDenied(updateDoc(receipt(first, 0), {state: "applied", processedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(gate(owner), {state: "sealing"}));
+  await assertPermissionDenied(open(owner, {...window, id: "b".repeat(32)}));
+  await assertPermissionDenied(closeAttendance());
+  const pending = await assertSucceeds(getDocs(query(collection(owner, ...path, "qr_scopes", scope, "receipts"), where("state", "==", "pending"))));
+  assert.equal(pending.size, 30);
+  const resolved = writeBatch(owner);
+  pending.docs.forEach(item => resolved.update(item.ref, {state: "applied", processedAt: serverTimestamp()}));
+  await assertSucceeds(resolved.commit());
+  await assertSucceeds(updateDoc(gate(owner), {state: "drained"}));
+  await assertSucceeds(closeAttendance());
+});
+
+test("C11 por encuentro vence en servidor y una reapertura invalida el QR previo", async () => {
+  const course = "c11-meeting";
+  const path = ["courses", course, "attendance_sessions", "meeting-1"];
+  const bounds = {startMinute: 0, endMinute: 1440};
+  const owner = userContext("teacher", "teacher@example.test", true);
+  const student = userContext("student", "student@example.test", true);
+  const gate = db => doc(db, ...path, "qr_gate", "current");
+  const receipt = doc(student, ...path, "qr_scopes", "meeting", "receipts", "student");
+  const uuid = "12345678-1234-4123-8123-123456789abc";
+  const secrets = Array.from({length: 8}, (_, i) => i.toString(16).padStart(32, '0'));
+  const makeWindow = id => ({id, scope: "meeting", uuid, secrets, openedAt: serverTimestamp(), state: "open"});
+  const makeReceipt = (windowId, slot = 0) => ({windowId, slot, ...bounds, receivedAt: serverTimestamp(), state: "pending",
+    proof: createHash("sha256").update(`AP11/1|student|${windowId}|${secrets[slot]}|${uuid}`).digest("hex")});
+  const oldId = "a".repeat(32);
+  const newId = "b".repeat(32);
+  await seedProfile("teacher", "teacher@example.test", ["teacher"]);
+  await seedProfile("student", "student@example.test");
+  await seedCourse("teacher", course);
+  await seedAttendanceEnrollment(course, "student", "teacher", "student@example.test");
+  await seedAttendanceSession(course, "teacher", "meeting-1", {
+    effectiveDate: attendanceDate(), scheduledDate: attendanceDate(), ...bounds, status: "inProgress", rosterState: "ready",
+  });
+  await testEnvironment.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await updateDoc(doc(db, "courses", course, "enrollments", "student"), {effectiveStartDate: attendanceDate(-1)});
+    await setDoc(doc(db, ...path, "roster", "student@example.test"), attendanceRosterEntry("student@example.test", {studentUid: "student"}));
+    await setDoc(doc(db, ...path, "qr_scopes", "meeting"), bounds);
+    await setDoc(gate(db), {...makeWindow(oldId), openedAt: Timestamp.fromMillis(Date.now() - 121000)});
+  });
+  await assertPermissionDenied(setDoc(receipt, makeReceipt(oldId, 7)));
+  await assertSucceeds(setDoc(gate(owner), makeWindow(newId)));
+  await assertPermissionDenied(setDoc(receipt, makeReceipt(oldId)));
+  await assertSucceeds(updateDoc(gate(owner), {state: "closed"}));
+  await assertPermissionDenied(setDoc(receipt, makeReceipt(newId)));
+  const endId = "c".repeat(32);
+  await assertSucceeds(setDoc(gate(owner), makeWindow(endId)));
+  await assertSucceeds(setDoc(receipt, makeReceipt(endId)));
 });

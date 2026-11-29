@@ -1194,6 +1194,122 @@ service cloud.firestore {
       }
 
       match /attendance_sessions/{occurrenceId} {
+        function qrGatePath() {
+          return /databases/$(database)/documents/courses/$(courseId)/attendance_sessions/$(occurrenceId)/qr_gate/current;
+        }
+
+        function qrReceptionDrained() {
+          return !existsAfter(qrGatePath()) || getAfter(qrGatePath()).data.state == 'drained';
+        }
+
+        function qrHex(value, size) {
+          return value is string && value.size() == size && value.matches('^[0-9a-f]+$');
+        }
+
+        function qrScopePath(scope) {
+          return /databases/$(database)/documents/courses/$(courseId)/attendance_sessions/$(occurrenceId)/qr_scopes/$(scope);
+        }
+
+        function qrBoundsMatch(session, scope, bounds) {
+          let segmentPath = /databases/$(database)/documents/courses/$(courseId)/attendance_sessions/$(occurrenceId)/segments/$(scope);
+          return bounds.keys().hasOnly(['startMinute', 'endMinute'])
+            && (session.mode == 'meeting'
+              ? scope == 'meeting' && bounds.startMinute == session.startMinute
+                && bounds.endMinute == session.endMinute
+              : scope in session.segmentIds && exists(segmentPath)
+                && bounds.startMinute == get(segmentPath).data.startMinute
+                && bounds.endMinute == get(segmentPath).data.endMinute);
+        }
+
+        function qrWithinClass(session, bounds) {
+          let local = request.time - duration.value(5, 'h');
+          let minute = local.hours() * 60 + local.minutes();
+          return session.effectiveDate == local.date()
+            && minute >= bounds.startMinute && minute < bounds.endMinute;
+        }
+
+        match /qr_gate/current {
+          function qrValidSecrets(list) {
+            return list is list && list.size() == 8 && list.toSet().size() == 8
+              && qrHex(list[0], 32) && qrHex(list[1], 32) && qrHex(list[2], 32)
+              && qrHex(list[3], 32) && qrHex(list[4], 32) && qrHex(list[5], 32)
+              && qrHex(list[6], 32) && qrHex(list[7], 32);
+          }
+
+          function qrOpen(next) {
+            let session = getAfter(attendanceSessionPath(courseId, occurrenceId)).data;
+            let bounds = getAfter(qrScopePath(next.scope)).data;
+            return next.keys().hasOnly(['id', 'scope', 'uuid', 'secrets', 'openedAt', 'state'])
+              && qrHex(next.id, 32) && next.scope is string
+              && next.uuid is string && next.uuid.matches('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+              && qrValidSecrets(next.secrets) && next.openedAt == request.time && next.state == 'open'
+              && session.status == 'inProgress' && session.rosterState == 'ready'
+              && qrBoundsMatch(session, next.scope, bounds) && qrWithinClass(session, bounds);
+          }
+
+          allow get: if ownsCourseAttendanceRead(courseId);
+          allow create: if ownsExistingCourse(courseId) && qrOpen(request.resource.data);
+          allow update: if ownsExistingCourse(courseId) && (
+            (request.resource.data.state == 'open' && request.resource.data.id != resource.data.id
+              && (resource.data.state == 'closed' || (resource.data.state == 'open'
+                && request.time >= resource.data.openedAt + duration.value(120, 's')))
+              && qrOpen(request.resource.data))
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
+              && ((resource.data.state == 'open' && request.resource.data.state == 'closed')
+                || (resource.data.state in ['open', 'closed'] && request.resource.data.state == 'sealing')
+                || (resource.data.state == 'sealing' && request.resource.data.state == 'drained'))));
+        }
+
+        match /qr_scopes/{scope} {
+          allow get: if ownsCourseAttendanceRead(courseId) || (verifiedStudent()
+            && get(enrollmentPath(courseId, request.auth.uid)).data.status == 'active');
+          allow create, update: if ownsExistingCourse(courseId)
+            && qrBoundsMatch(getAfter(attendanceSessionPath(courseId, occurrenceId)).data, scope, request.resource.data);
+
+          match /receipts/{uid} {
+            function qrOwnReceipt() {
+              return signedIn() && request.auth.uid == uid && verifiedStudent()
+                && get(enrollmentPath(courseId, uid)).data.status == 'active';
+            }
+
+            function qrAdmissibleIdentity(session) {
+              let enrollment = get(enrollmentPath(courseId, uid)).data;
+              let id = studentAttendanceRosterId(courseId);
+              let row = get(attendanceRosterPath(courseId, occurrenceId, id)).data;
+              return enrollment.get('effectiveStartDate', (enrollment.createdAt - duration.value(5, 'h')).date()) <= session.effectiveDate
+                && row.rosterEntryId == id && row.get('studentUid', uid) == uid;
+            }
+
+            function qrValidReceipt(receipt) {
+              let gate = get(qrGatePath()).data;
+              let session = get(attendanceSessionPath(courseId, occurrenceId)).data;
+              let bounds = get(qrScopePath(scope)).data;
+              let slot = receipt.slot;
+              return receipt.keys().hasOnly(['windowId', 'slot', 'proof', 'receivedAt', 'state', 'startMinute', 'endMinute'])
+                && gate.state == 'open' && gate.id == receipt.windowId && gate.scope == scope
+                && receipt.state == 'pending' && receipt.receivedAt == request.time
+                && receipt.startMinute == bounds.startMinute && receipt.endMinute == bounds.endMinute
+                && session.status == 'inProgress' && qrWithinClass(session, bounds)
+                && slot is int && slot >= 0 && slot < 8 && qrHex(receipt.proof, 64)
+                && request.time < gate.openedAt + duration.value(120, 's')
+                && request.time >= gate.openedAt + duration.value(slot * 15, 's')
+                && request.time < gate.openedAt + duration.value((slot + 1) * 15 + 8, 's')
+                && receipt.proof.lower() == hashing.sha256('AP11/1|' + uid + '|' + gate.id + '|'
+                  + gate.secrets[slot] + '|' + gate.uuid).toHexString().lower()
+                && qrAdmissibleIdentity(session);
+            }
+
+            allow get: if ownsCourseAttendanceRead(courseId) || qrOwnReceipt();
+            allow list: if ownsCourseAttendanceRead(courseId);
+            allow create: if qrOwnReceipt() && qrValidReceipt(request.resource.data);
+            allow update: if ownsExistingCourse(courseId)
+              && resource.data.state == 'pending'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'processedAt'])
+              && request.resource.data.state in ['applied', 'manual']
+              && request.resource.data.processedAt == request.time;
+          }
+        }
+
         function attendanceConfigPath(courseId) {
           return /databases/$(database)/documents/courses/$(courseId)/attendance_config/current;
         }
@@ -1366,6 +1482,7 @@ service cloud.firestore {
                 && after.unmarkedCount >= before.unmarkedCount - 1
                 && after.unmarkedCount <= before.unmarkedCount + 1)
               : (after.status == 'closing'
+                && qrReceptionDrained()
                 && after.rosterState == 'ready'
                 && (before.unmarkedCount == 0
                   || (after.unmarkedConfirmed
@@ -1412,6 +1529,7 @@ service cloud.firestore {
               'inProgress', 'closing', 'finalized'
             ]
             && after.status == 'voiding'
+            && (before.status != 'inProgress' || qrReceptionDrained())
             && voidEventPaired;
           let draftVoid = before.status == 'preparing'
             && after.status == 'voided'
