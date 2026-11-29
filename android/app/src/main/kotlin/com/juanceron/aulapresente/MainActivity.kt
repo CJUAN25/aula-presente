@@ -8,8 +8,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var proximity: AttendanceProximity? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        proximity = AttendanceProximity(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "aula_presente/semester_report"
@@ -35,5 +38,21 @@ class MainActivity : FlutterActivity() {
                 result.error("permission", "Abre el archivo desde la carpeta donde lo guardaste.", null)
             }
         }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        proximity?.onPermissions(requestCode, grantResults)
+    }
+
+    override fun onPause() {
+        proximity?.stop()
+        super.onPause()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        proximity?.dispose()
+        proximity = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }
