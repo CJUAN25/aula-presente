@@ -1,5 +1,25 @@
 # Estado actual
 
+## Referencias de entrega en GitHub hasta C11 · 29 de noviembre de 2026
+
+| Conjunto | Referencia | Commit de entrega |
+| --- | --- | --- |
+| C1 | `v0.1.0-entrega-1` | `56c0491e59e3a52b1601d75300b711dbe454ce9f` |
+| C2 | `main`. Entrega compartida con C1. La etiqueta también incluye el código y el seguimiento de C2. | `41a2aef76fddfbe2310d1da657ee8867ae53f8df` |
+| C3 | `feature/conjunto-3-inscripciones` | `e4b557407a8336595a6f2ec8bbd63d06eefdf302` |
+| C4 | `feature/conjunto-4-ingreso-por-codigo` | `75c3b959c644d7674f8235dc19a8b47d6577d1a7` |
+| C5 | `feature/conjunto-5-retiro-y-reincorporacion` | `901ff6715f2dbf8808558e77721ed4f98c1ea8de` |
+| C6 | `feature/conjunto-6-importacion-excel` | `b6cb49ebf2923244a17b7a0d186f03c4c33b7990` |
+| C7 | `feature/conjunto-7-actualizacion-lista-excel` | `55b9336bb39ea157345a2f659e4876bfbf5f938f` |
+| C8 | `feature/conjunto-8-asistencia-manual-v2` | `2b8bf7c9b6fed0f2d749e3d5268ed6a79defef0c` |
+| C9 | `feature/conjunto-9-maquetacion-completa`, interfaz conectada `1.0.4+5` | `4af9a673b9c4ab5e5d994fe5c88f05fd9b11b202` |
+| C10 | `feature/conjunto-10-estadisticas-informes` | `2117ef4550215cfb1232ad9379a5fea249053e33` |
+| C11 | `feature/conjunto-11-asistencia-qr-ble` | `93deb31f8617d575ecd41d02ba5e9f2de0c163ed` para el código y la APK `1.0.7+8`. El commit que incorpora esta tabla es la punta documental de publicación. |
+
+C8 también conserva su referencia inicial `feature/conjunto-8-asistencia-manual` en `bed4ac83fd1d82b53080df0af1d2dc467208d4e4`. C9 avanzó desde `da2e7ec` hasta el cierre de la interfaz. Ese cierre es el padre del primer commit de C10 y el cierre de C10 es antecesor de C11. C10 y C11 estaban solo en local al comenzar esta revisión.
+
+C11 está implementado. El piloto con dos Android y la confirmación de reglas activas en Firebase siguen pendientes. El punto de partida de C12 es el commit documental que agrega este inventario a `feature/conjunto-11-asistencia-qr-ble`. La rama propuesta es `feature/conjunto-12-redisenio-interfaz`. Su primer bloque será el acceso compartido, seguido por docente y estudiante. [Rama de entrega C11](https://github.com/CJUAN25/aula-presente/tree/feature/conjunto-11-asistencia-qr-ble)
+
 ## C11 — registro en el aula por QR y BLE, versión 1.0.7+8
 
 El código y la APK de C11 están preparados en `feature/conjunto-11-asistencia-qr-ble`, a partir de C10 cerrado. El docente habilita una ventana por sesión o tramo. El estudiante requiere el QR vigente y la señal BLE para enviar su comprobante. El docente concilia los comprobantes antes del cierre de asistencia. El propietario publica las reglas de C11 para activar el flujo en Firebase. Los pasos, las verificaciones y el piloto pendiente con dos Android se registran en el [seguimiento C11](seguimiento_conjunto_11.md).
