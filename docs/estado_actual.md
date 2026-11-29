@@ -1,4 +1,8 @@
-# Estado actual — 22 de noviembre de 2026
+# Estado actual
+
+## C11 — registro en el aula por QR y BLE, versión 1.0.7+8
+
+El código y la APK de C11 están preparados en `feature/conjunto-11-asistencia-qr-ble`, a partir de C10 cerrado. El docente habilita una ventana por sesión o tramo. El estudiante requiere el QR vigente y la señal BLE para enviar su comprobante. El docente concilia los comprobantes antes del cierre de asistencia. El propietario publica las reglas de C11 para activar el flujo en Firebase. Los pasos, las verificaciones y el piloto pendiente con dos Android se registran en el [seguimiento C11](seguimiento_conjunto_11.md).
 
 ## C8 — justificaciones y apertura del curso, versión 1.0.3+4
 

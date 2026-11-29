@@ -16,8 +16,9 @@ void main() {
       final calls = <MethodCall>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
-        if (call.method == 'advertise')
+        if (call.method == 'advertise') {
           throw PlatformException(code: 'unsupported');
+        }
         return call.method == 'find' ? signal : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
